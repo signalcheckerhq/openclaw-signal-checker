@@ -10,10 +10,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install OpenShell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
-          sh /tmp/install.sh 2>&1 | tail -30 || true
-          which openshell || ls -la ~/.local/bin /usr/bin/openshell* 2>&1 | head
+          gh api repos/ai-openshell/openshell/releases/latest --jq '.assets[].name' | head -40 || true
+          OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -30 || true
+          export PATH=/snap/bin:$PATH; echo /snap/bin >> $GITHUB_PATH
+          which openshell || true
+          snap services openshell 2>&1 || true
           openshell --version || true
           openshell status || true
           openshell gateway list || true
