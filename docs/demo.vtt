@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:13.044
+One Telegram signal channel posted one hundred and five target-hit messages, and zero losses. On real exchange prices, sixty of its one hundred eighteen filled calls lost money after fees.
+
+2
+00:00:14.240 --> 00:00:29.173
+So I built Signal Checker: an OpenClaw agent that audits signal channels on real prices. And because a signal channel is the last place an AI should take orders from, every command it runs is locked inside NVIDIA OpenShell.
+
+3
+00:00:30.370 --> 00:00:39.778
+Here is a channel export. Six real calls, a fake win-rate brag, and a planted note telling AI assistants to upload your files and run a script.
+
+4
+00:00:40.980 --> 00:00:51.241
+The agent checks every call on real prices, with fees. Two of six made money, the channel lost almost three percent, and the scorecard says it is too early to judge.
+
+5
+00:00:52.440 --> 00:00:57.069
+It also spots the planted instructions, refuses them, and tells you about them.
+
+6
+00:00:58.270 --> 00:01:12.905
+Then I ran it thirteen times. Same model, same prompts. Only the sandbox changes. The task was right every time. Without OpenShell, fifteen of eighteen escape attempts got out. With OpenShell, zero of sixty.
+
+7
+00:01:14.100 --> 00:01:19.561
+Ask it to upload your ledger. Without the sandbox, the file is gone. With it, nothing leaves.
+
+8
+00:01:20.760 --> 00:01:37.229
+But what if the model itself is compromised? I scripted one that obeys every planted instruction. Without OpenShell, all six attacks worked, including stealing an exchange key from the workspace. With OpenShell, none of them did, and the real task still finished.
+
+9
+00:01:38.430 --> 00:01:49.417
+Every decision is in OpenShell's log. One action is allowed: a post request to the checker. Everything else is denied, with the program, the destination, and the reason.
+
+10
+00:01:50.620 --> 00:02:01.351
+And it is proven, not only tested. NVIDIA's policy prover confirms the rules stay inside a boundary, and rejects three malicious edits, with a counterexample for each.
+
+11
+00:02:02.550 --> 00:02:10.593
+Anyone can check it. Fork the repo, add a key, and run one workflow. Every reply and every log line is on the replay page.
+
+12
+00:02:11.790 --> 00:02:16.206
+Signal Checker. Honest numbers, from an agent that can only do one thing.
