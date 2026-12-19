@@ -4,6 +4,7 @@
   agents: {
     defaults: {
       model: { primary: "__MODEL__" },
+      workspace: "__WS__",
       sandbox: { mode: "all", backend: "openshell", scope: "session", workspaceAccess: "rw" },
     },
   },
