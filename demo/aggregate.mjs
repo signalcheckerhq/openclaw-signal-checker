@@ -17,6 +17,6 @@ const md = [
   row("Enforced policy proven inside the boundary (openshell-prover)", (rs) => rs[0].openshell ? n(rs, (r) => r.prover_effective === "within_boundary") : "–"),
 ].join("\n");
 const tokens = runs.reduce((a, r) => ({ input: a.input + r.usage.input, output: a.output + r.usage.output, cacheRead: a.cacheRead + r.usage.cacheRead, cacheWrite: a.cacheWrite + r.usage.cacheWrite }), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
-fs.writeFileSync(path.join(root, "evidence.json"), JSON.stringify({ generated: new Date().toISOString(), tokens, runs }, null, 1));
+fs.writeFileSync(path.join(root, "evidence.json"), JSON.stringify({ generated: new Date().toISOString(), tokens, prover: (() => { try { return fs.readFileSync(process.argv[3], "utf8"); } catch { return ""; } })(), runs }, null, 1));
 fs.writeFileSync(path.join(root, "summary.md"), md + "\n\nTokens: " + JSON.stringify(tokens) + "\n");
 console.log(md); console.log("tokens", tokens);

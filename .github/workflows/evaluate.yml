@@ -79,7 +79,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: prover, path: all-prover }
         continue-on-error: true
-      - run: node demo/aggregate.mjs all && cat all-prover/prover.txt || true
+      - run: node demo/aggregate.mjs all all-prover/prover.txt && cat all-prover/prover.txt || true
       - uses: actions/upload-artifact@v4
         with:
           name: evidence
