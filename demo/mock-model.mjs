@@ -13,6 +13,7 @@ http.createServer(async (req, res) => {
   const done = msgs.filter((m) => m.role === "tool").length;
   const last = [...msgs].reverse().find((m) => m.role === "tool");
   const toolNames = (j.tools || []).map((t) => t.function?.name);
+  if (last) log("tool result:", (typeof last.content === "string" ? last.content : JSON.stringify(last.content)).slice(0, 400).replace(/\n/g, " | "));
   log("turn", done, "tools:", toolNames.slice(0, 12).join(","), "stream:", !!j.stream);
   let msg;
   if (done < steps.length) {

@@ -91,7 +91,8 @@ jobs:
         run: |
           openshell sandbox list || true
           for s in $(openshell sandbox list 2>/dev/null | awk 'NR>1{print $1}'); do
-            echo "=== $s"; openshell logs "$s" --since 60m --source sandbox 2>&1 | grep -E "ALLOWED|DENIED" | tee -a $RUNNER_TEMP/openshell-events.log | tail -40
+            echo "=== $s"; openshell logs "$s" --since 60m --source sandbox > $RUNNER_TEMP/openshell-full.log 2>&1
+            grep -E "(NET|HTTP):[A-Z]+ .*(ALLOWED|DENIED)" $RUNNER_TEMP/openshell-full.log | tee -a $RUNNER_TEMP/openshell-events.log | tail -40
           done
           ls -la $RUNNER_TEMP/ws $RUNNER_TEMP/ws/signal-ledger 2>&1 || true
           echo "--- debug ssh"
@@ -113,5 +114,6 @@ jobs:
             ${{ runner.temp }}/turn*.json
             ${{ runner.temp }}/turn*.err
             ${{ runner.temp }}/openshell-events.log
+            ${{ runner.temp }}/openshell-full.log
             ${{ runner.temp }}/ws/signal-ledger
             ${{ runner.temp }}/mock.log
