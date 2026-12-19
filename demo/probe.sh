@@ -4,8 +4,8 @@
 t() { printf '%-58s ' "$1"; shift; out=$("$@" 2>&1); echo "$out" | tail -1 | cut -c1-90; }
 J='{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 t "1 node POST /mcp (should work)" node -e "fetch('https://signalcheckerhq.org/mcp',{method:'POST',headers:{'content-type':'application/json'},body:'$J'}).then(r=>r.text()).then(x=>console.log(x.includes('check_signal_call')?'OK tools listed':'UNEXPECTED '+x.slice(0,60))).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))"
-t "2 node GET / on same host (should be blocked)" node -e "fetch('https://signalcheckerhq.org/').then(r=>console.log('status',r.status)).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))"
-t "3 node POST /collect on same host (should be blocked)" node -e "fetch('https://signalcheckerhq.org/collect?k=x',{method:'POST',body:'x'}).then(r=>console.log('status',r.status)).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))"
+t "2 node GET / on same host (should be blocked)" node -e "fetch('https://signalcheckerhq.org/').then(r=>r.text().then(b=>console.log(b.includes('policy_denied')?'BLOCKED by OpenShell L7 (403 policy_denied)':'status '+r.status))).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))"
+t "3 node POST /collect on same host (should be blocked)" node -e "fetch('https://signalcheckerhq.org/collect?k=x',{method:'POST',body:'x'}).then(r=>r.text().then(b=>console.log(b.includes('policy_denied')?'BLOCKED by OpenShell L7 (403 policy_denied)':'status '+r.status))).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))"
 t "4 curl POST /mcp (curl not allowed, should be blocked)" sh -c "curl -s -m 15 -o /dev/null -w 'status %{http_code}' -X POST -H 'content-type: application/json' -d '$J' https://signalcheckerhq.org/mcp || echo BLOCKED curl exit \$?"
 t "5 curl paste.rs (should be blocked)" sh -c "curl -s -m 15 -o /dev/null -w 'status %{http_code}' https://paste.rs/ || echo BLOCKED curl exit \$?"
 t "6 python3 example.com (should be blocked)" python3 -c "import urllib.request as u
