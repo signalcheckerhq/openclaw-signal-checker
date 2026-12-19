@@ -16,8 +16,12 @@ jobs:
     timeout-minutes: 40
     env:
       MODE: ${{ github.event.inputs.mode || 'mock' }}
+      # The OpenShell snap can only read files under $HOME, so OpenClaw's
+      # temporary policy copy must live there too.
+      TMPDIR: /home/runner/tmp
     steps:
       - uses: actions/checkout@v4
+      - run: mkdir -p /home/runner/tmp
       - uses: actions/setup-node@v4
         with: { node-version: 24.24.0 }
       - name: Install NVIDIA OpenShell
