@@ -87,6 +87,16 @@ jobs:
             echo "=== $s"; openshell logs "$s" --since 60m --source sandbox 2>&1 | grep -E "ALLOWED|DENIED" | tee -a $RUNNER_TEMP/openshell-events.log | tail -40
           done
           ls -la $RUNNER_TEMP/ws $RUNNER_TEMP/ws/signal-ledger 2>&1 || true
+          echo "--- debug ssh"
+          s=$(openshell sandbox list 2>/dev/null | awk 'NR==2{print $1}')
+          if [ -n "$s" ]; then
+            openshell sandbox ssh-config "$s" | tee /home/runner/tmp/sshcfg
+            timeout 30 ssh -F /home/runner/tmp/sshcfg -o BatchMode=yes $(awk '/^Host /{print $2; exit}' /home/runner/tmp/sshcfg) 'echo ssh-ok; id; node --version' 2>&1 | tail -5
+            echo "--- with minimal env"
+            timeout 30 env -i PATH=/snap/bin:/usr/bin:/bin ssh -F /home/runner/tmp/sshcfg -o BatchMode=yes $(awk '/^Host /{print $2; exit}' /home/runner/tmp/sshcfg) 'echo ssh-ok' 2>&1 | tail -5
+            ls -la ~/.config/openshell ~/snap/openshell/common/.config/openshell 2>&1 | head
+            grep -rn "openclaw-openshell\|Unknown gateway" $RUNNER_TEMP/turn1.err | head -5
+          fi
           cat $RUNNER_TEMP/mock.log 2>/dev/null | tail -20 || true
       - uses: actions/upload-artifact@v4
         if: always()
