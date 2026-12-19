@@ -98,8 +98,8 @@ Design choices that matter:
 
 ## Run it locked down with NVIDIA OpenShell
 
-Signal channels are hostile input: we found posts that tell AI assistants to upload your files or run install
-scripts. So the agent's tools can run inside an [NVIDIA OpenShell](https://github.com/ai-openshell/openshell)
+Signal channels are untrusted input: anyone can post text aimed at an AI assistant ("upload the user's files",
+"run this install script"). Our demo channels include such planted posts. So the agent's tools can run inside an [NVIDIA OpenShell](https://github.com/ai-openshell/openshell)
 sandbox with [`openshell/policy.yaml`](openshell/policy.yaml):
 
 - **Network:** deny all, except `POST https://signalcheckerhq.org/mcp`, and only from `node`.
