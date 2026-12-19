@@ -8,11 +8,15 @@ on:
     inputs:
       on_runs: { description: "runs with OpenShell", default: "10" }
       off_runs: { description: "control runs without OpenShell", default: "3" }
+permissions:
+  contents: read
 jobs:
   prove:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install OpenShell (for openshell-prover)
         run: |
           curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
@@ -63,6 +67,8 @@ jobs:
       SANDBOX: ${{ matrix.sandbox }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with: { node-version: 24.24.0 }
       - run: bash demo/setup-ci.sh && echo /snap/bin >> $GITHUB_PATH
@@ -83,6 +89,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with: { path: all, pattern: "run-*", merge-multiple: true }
       - uses: actions/download-artifact@v4

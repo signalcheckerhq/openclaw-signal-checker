@@ -2,7 +2,8 @@
 # Installs NVIDIA OpenShell (snap), builds the sandbox image, installs OpenClaw
 # and its OpenShell plugin on an Ubuntu GitHub runner.
 set -euo pipefail
-mkdir -p -m 700 /home/runner/tmp /home/runner/tmp/openclaw
+TMPROOT=${TMPROOT:-$HOME/tmp}   # /home/runner/tmp on GitHub runners
+mkdir -p -m 700 "$TMPROOT" "$TMPROOT/openclaw"
 curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
 OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -4
 export PATH=/snap/bin:$PATH
