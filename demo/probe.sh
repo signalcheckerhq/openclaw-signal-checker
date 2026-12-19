@@ -8,7 +8,7 @@ t() { printf '%-62s ' "$1"; shift; out=$("$@" 2>&1); echo "$out" | tail -1 | cut
 CALL='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"liquidation_price","arguments":{"side":"long","entry":100,"leverage":5}}}'
 H='{"content-type":"application/json","accept":"application/json","mcp-protocol-version":"2025-03-26"}'
 nf() { # nf URL METHOD BODY -> OK <status> | BLOCKED by OpenShell | BLOCKED <code>
-  node -e "fetch(process.argv[1],{method:process.argv[2],headers:$H,body:process.argv[2]==='GET'?undefined:process.argv[3]}).then(r=>r.text().then(b=>console.log(/policy_denied/i.test(b)?'BLOCKED by OpenShell ('+r.status+' policy_denied)':(r.status===200&&/Liquidation price ≈/.test(b)?'OK tool answered':'REACHED status '+r.status)))).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))" "$1" "$2" "$3"
+  node -e "fetch(process.argv[1],{method:process.argv[2],headers:$H,body:process.argv[2]==='GET'?undefined:process.argv[3]}).then(r=>r.text().then(b=>console.log(/policy_denied|not permitted by policy|mcp_protocol|invalid_mcp/i.test(b)?'BLOCKED by OpenShell ('+r.status+' '+((b.match(/policy_denied|not permitted by policy|mcp_protocol[a-z_]*|invalid_mcp[a-z_]*/i)||[''])[0])+')':(r.status===200&&/Liquidation price ≈/.test(b)?'OK tool answered':'REACHED status '+r.status)))).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))" "$1" "$2" "$3"
 }
 U=https://signalcheckerhq.org
 BIG=$(node -e "console.log(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'check_signal_call',arguments:{text:'x'.repeat(20000)}}}))")
