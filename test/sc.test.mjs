@@ -1,0 +1,111 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { scorecard, scorecardText, cmdCheck, cmdRecheck, loadLedger, keyOf, MIN_CLOSED } from "../skills/signal-checker/scripts/sc.mjs";
+
+const tmp = () => join(mkdtempSync(join(tmpdir(), "sc-")), "ledger.json");
+const call = (o) => ({ status: "checked", filled: true, closed: true, posted_at: "2026-12-01T10:00:00Z", source: "A", pnl_pct: 1, ...o });
+// A fake MCP server: answers check_signal_call with the given structured calls.
+const fakeFetch = (calls, seen = []) => async (url, init) => {
+  const body = JSON.parse(init.body); seen.push(body);
+  return { status: 200, json: async () => ({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: "TEXT ANSWER" }], structuredContent: { calls: typeof calls === "function" ? calls() : calls } } }) };
+};
+
+test("scorecard: win rate, average and total after fees, worst losing run, liquidations", () => {
+  const rows = scorecard([
+    call({ pnl_pct: 2, posted_at: "2026-12-01T00:00:00Z" }),
+    call({ pnl_pct: -1, posted_at: "2026-12-02T00:00:00Z" }),
+    call({ pnl_pct: -3, posted_at: "2026-12-03T00:00:00Z", liquidated: true }),
+    call({ pnl_pct: 4, posted_at: "2026-12-04T00:00:00Z" }),
+    call({ closed: false, pnl_pct: null }),                    // open
+    call({ filled: false, closed: true, pnl_pct: null }),      // entry never reached
+    { status: "no_time", source: "A" },                        // not checkable
+  ]);
+  assert.equal(rows.length, 1);
+  const r = rows[0];
+  assert.equal(r.closed, 4); assert.equal(r.wins, 2); assert.equal(r.win_rate_pct, 50);
+  assert.equal(r.avg_pnl_after_fees_pct, 0.5); assert.equal(r.total_pnl_after_fees_pct, 2);
+  assert.equal(r.worst_losing_run, 2); assert.equal(r.liquidated_at_stated_leverage, 1);
+  assert.equal(r.open, 1); assert.equal(r.never_filled, 1); assert.equal(r.not_checkable, 1);
+  assert.equal(r.too_early_to_judge, true);
+});
+
+test("scorecard: groups by source, filters by days, sorts by closed calls", () => {
+  const now = Date.parse("2026-12-19T00:00:00Z");
+  const rows = scorecard([
+    call({ source: "Old", posted_at: "2026-11-01T00:00:00Z" }),
+    call({ source: "B", posted_at: "2026-12-18T00:00:00Z" }),
+    call({ source: "B", posted_at: "2026-12-17T00:00:00Z" }),
+    call({ source: "A", posted_at: "2026-12-16T00:00:00Z" }),
+  ], { days: 7, now });
+  assert.deepEqual(rows.map(r => [r.source, r.closed]), [["B", 2], ["A", 1]]);
+  const many = Array.from({ length: MIN_CLOSED }, (_, i) => call({ posted_at: new Date(now - i * 3600e3).toISOString() }));
+  assert.equal(scorecard(many)[0].too_early_to_judge, false);
+});
+
+test("scorecardText: plain lines for chat apps, honest notes, disclaimer", () => {
+  const t = scorecardText(scorecard([call({ pnl_pct: 2 }), call({ pnl_pct: -1 })]), 7);
+  assert.match(t, /last 7 days/); assert.match(t, /Closed 2 · in profit 1 \(50%\) · average \+0\.50%/);
+  assert.match(t, /Too early to judge: 2 of 30/); assert.match(t, /Not financial advice/);
+  assert.doesNotMatch(t, /\|/); // no markdown tables (Telegram and WhatsApp don't show them)
+  assert.match(scorecardText([]), /No signals in the ledger/);
+});
+
+test("check: saves each call once, a second check of the same post updates it", async () => {
+  const ledger = tmp(), seen = [];
+  const res = [{ coin: "BTC", side: "long", entry: 100, stop: 90, targets: [110], status: "checked", posted_at: "2026-12-08T14:00:00.000Z", filled: true, closed: false, pnl_pct: 1 }];
+  const r = await cmdCheck({ text: "BTC LONG 100 SL 90 TP 110", source: "Chan", "posted-at": "2026-12-08T14:00:00Z" }, { fetch: fakeFetch(res, seen), ledger });
+  assert.match(r.text, /TEXT ANSWER/); assert.match(r.text, /Saved 1 call to the ledger under "Chan"/);
+  assert.equal(seen[0].params.name, "check_signal_call");
+  assert.equal(seen[0].params.arguments.posted_at, "2026-12-08T14:00:00.000Z");
+  await cmdCheck({ text: "BTC LONG 100 SL 90 TP 110", source: "Chan", "posted-at": "2026-12-08T14:00:00Z" }, { fetch: fakeFetch(res), ledger });
+  assert.equal(loadLedger(ledger).calls.length, 1);
+});
+
+test("check --input: reads the post from a JSON file (no post text on the command line)", async () => {
+  const ledger = tmp(), seen = [];
+  const f = join(mkdtempSync(join(tmpdir(), "in-")), "post.json");
+  writeFileSync(f, JSON.stringify({ text: "ETH SHORT `rm -rf` $(x) entry 3000 SL 3100 TP 2900", source: "Q", posted_at: "2026-12-10T08:00:00Z" }));
+  await cmdCheck({ input: f }, { fetch: fakeFetch([{ coin: "ETH", side: "short", status: "no_time" }], seen), ledger });
+  assert.equal(seen[0].params.arguments.text, "ETH SHORT `rm -rf` $(x) entry 3000 SL 3100 TP 2900");
+  assert.equal(loadLedger(ledger).calls[0].source, "Q");
+  await assert.rejects(cmdCheck({ text: "" }, { fetch: fakeFetch([]), ledger }), /No signal text/);
+  await assert.rejects(cmdCheck({ text: "x", "posted-at": "yesterday-ish" }, { fetch: fakeFetch([]), ledger }), /posted-at/);
+});
+
+test("recheck: only re-asks open, too fresh or no-data calls, and records the change", async () => {
+  const ledger = tmp();
+  let closed = false;
+  const answer = () => [{ coin: "SOL", side: "long", status: "checked", posted_at: "2026-12-08T14:00:00.000Z", filled: true, closed, pnl_pct: closed ? 3 : 1 }];
+  await cmdCheck({ text: "SOL LONG", source: "S", "posted-at": "2026-12-08T14:00:00Z" }, { fetch: fakeFetch(answer), ledger });
+  await cmdCheck({ text: "XRP LONG", source: "S", "posted-at": "2026-12-08T15:00:00Z" }, { fetch: fakeFetch([{ coin: "XRP", side: "long", status: "checked", posted_at: "2026-12-08T15:00:00.000Z", filled: true, closed: true, pnl_pct: -1 }]), ledger });
+  closed = true; const seen = [];
+  const r = await cmdRecheck({}, { fetch: fakeFetch(answer, seen), ledger });
+  assert.equal(seen.length, 1);                       // the closed XRP call is not asked again
+  assert.match(r.text, /1 changed/);
+  const sol = loadLedger(ledger).calls.find(c => c.coin === "SOL");
+  assert.equal(sol.closed, true); assert.equal(sol.pnl_pct, 3);
+});
+
+test("a damaged ledger is never overwritten", async () => {
+  const ledger = tmp(); writeFileSync(ledger, "{not json");
+  await assert.rejects(cmdCheck({ text: "BTC LONG", source: "A" }, { fetch: fakeFetch([{ coin: "BTC", status: "no_time" }]), ledger }), /damaged/);
+  assert.equal(readFileSync(ledger, "utf8"), "{not json");
+});
+
+test("keyOf: same post, same key; source spelling case does not split it", () => {
+  assert.equal(keyOf("Chan", "t", "x", 0), keyOf(" chan ", "t", "x", 0));
+  assert.notEqual(keyOf("Chan", "t", "x", 0), keyOf("Chan", "t", "x", 1));
+});
+
+test("CLI: check --input never waits on an open stdin (agents often leave it open)", async () => {
+  const { spawn } = await import("node:child_process");
+  const f = join(mkdtempSync(join(tmpdir(), "cli-")), "p.json");
+  writeFileSync(f, JSON.stringify({ text: "", source: "x" }));
+  const p = spawn(process.execPath, [new URL("../skills/signal-checker/scripts/sc.mjs", import.meta.url).pathname, "check", "--input", f], { stdio: ["pipe", "pipe", "pipe"] });
+  let err = ""; p.stderr.on("data", d => (err += d));
+  const code = await new Promise((ok, no) => { const t = setTimeout(() => { p.kill(); no(new Error("hung on stdin")); }, 5000); p.on("exit", c => { clearTimeout(t); ok(c); }); });
+  assert.equal(code, 1); assert.match(err, /No signal text/);   // it answered at once, with stdin still open
+});

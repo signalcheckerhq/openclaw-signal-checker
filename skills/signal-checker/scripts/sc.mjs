@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// signal-checker: check crypto signal posts on real exchange prices after fees, and keep an honest
+// scorecard per source. No dependencies (Node 18+). Talks to the free, read-only SignalCheckerHQ MCP
+// server over plain HTTPS JSON-RPC. No account, no API key, no exchange access. Nothing is traded.
+//
+//   node sc.mjs check --input post.json     {"text": "...", "source": "Channel", "posted_at": "2026-12-08T14:00:00Z"}
+//   node sc.mjs check --source "Channel" --posted-at 2026-12-08T14:00:00Z   (post text on stdin or --text)
+//   node sc.mjs recheck                     re-check calls that were still open
+//   node sc.mjs scorecard [--days 7]        per-source results from the ledger
+//   node sc.mjs plan --side long --entry 47600 --stop 46200 --leverage 10 [--account 1000 --risk 1] [--coin BTC]
+//   node sc.mjs list [--source X]           show what is in the ledger
+// Add --json to any command for machine-readable output.
+
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+export const ENDPOINT = process.env.SIGNALCHECKER_MCP_URL || "https://signalcheckerhq.org/mcp";
+export const LEDGER = process.env.SIGNAL_LEDGER || join(process.cwd(), "signal-ledger", "ledger.json"); // OpenClaw runs tools in the agent workspace
+const UA = "openclaw-signal-checker/1.0 (+https://github.com/signalcheckerhq/openclaw-signal-checker)";
+export const MIN_CLOSED = 30; // below this many closed calls, any result can be luck
+
+// ---------- MCP ----------
+let rpcId = 0;
+export async function callTool(name, args, fetcher = fetch) {
+  const body = { jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: args } };
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetcher(ENDPOINT, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", "user-agent": UA }, body: JSON.stringify(body) });
+      if (r.status === 429 || r.status >= 500) throw new Error("server busy (" + r.status + ")");
+      const j = await r.json();
+      if (j.error) throw new Error(j.error.message || "MCP error");
+      const res = j.result || {};
+      return { text: (res.content || []).filter(c => c.type === "text").map(c => c.text).join("\n"), data: res.structuredContent || null, isError: !!res.isError };
+    } catch (e) { lastErr = e; await new Promise(ok => setTimeout(ok, 800 * (attempt + 1))); }
+  }
+  throw new Error("SignalCheckerHQ did not answer: " + (lastErr && lastErr.message));
+}
+
+// ---------- ledger ----------
+export function loadLedger(path = LEDGER) {
+  if (!existsSync(path)) return { version: 1, calls: [] };
+  try { const d = JSON.parse(readFileSync(path, "utf8")); return d && Array.isArray(d.calls) ? d : { version: 1, calls: [] }; }
+  catch { throw new Error("The ledger file is damaged: " + path + " (fix or move it; nothing was changed)"); }
+}
+export function saveLedger(d, path = LEDGER) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = path + ".tmp";
+  writeFileSync(tmp, JSON.stringify(d, null, 1));
+  renameSync(tmp, path); // atomic: a crash never leaves half a file
+}
+export const keyOf = (source, postedAt, text, i) =>
+  createHash("sha256").update([String(source || "").trim().toLowerCase(), postedAt || "", String(text).trim(), i].join("\u0001")).digest("hex").slice(0, 12);
+
+export function upsert(ledger, rec) {
+  const k = ledger.calls.findIndex(c => c.id === rec.id);
+  if (k >= 0) { ledger.calls[k] = { ...ledger.calls[k], ...rec, added_at: ledger.calls[k].added_at }; return "updated"; }
+  ledger.calls.push(rec); return "added";
+}
+
+// ---------- scorecard ----------
+const OPEN = c => c.status === "checked" && c.filled && !c.closed;
+export function scorecard(calls, { days = null, now = Date.now() } = {}) {
+  const since = days ? now - days * 86400e3 : -Infinity;
+  const by = new Map();
+  for (const c of calls) {
+    const t = Date.parse(c.posted_at || c.added_at);
+    if (days ? !(t >= since) : false) continue; // with no time filter, undated entries still count
+    const src = c.source || "(no source)";
+    if (!by.has(src)) by.set(src, []);
+    by.get(src).push(c);
+  }
+  const rows = [];
+  for (const [source, list] of by) {
+    const checked = list.filter(c => c.status === "checked");
+    const filled = checked.filter(c => c.filled);
+    const closed = filled.filter(c => c.closed).sort((a, b) => Date.parse(a.posted_at) - Date.parse(b.posted_at));
+    const wins = closed.filter(c => c.pnl_pct > 0).length;
+    let streak = 0, worst = 0;
+    for (const c of closed) { streak = c.pnl_pct <= 0 ? streak + 1 : 0; worst = Math.max(worst, streak); }
+    const sum = closed.reduce((s, c) => s + c.pnl_pct, 0);
+    rows.push({
+      source,
+      posts: list.length,
+      checked: checked.length,
+      never_filled: checked.length - filled.length,
+      open: filled.filter(c => !c.closed).length,
+      closed: closed.length,
+      wins,
+      win_rate_pct: closed.length ? +(100 * wins / closed.length).toFixed(1) : null,
+      avg_pnl_after_fees_pct: closed.length ? +(sum / closed.length).toFixed(2) : null,
+      total_pnl_after_fees_pct: closed.length ? +sum.toFixed(2) : null,
+      worst_losing_run: worst,
+      liquidated_at_stated_leverage: closed.filter(c => c.liquidated).length,
+      not_checkable: list.length - checked.length,
+      too_early_to_judge: closed.length < MIN_CLOSED,
+    });
+  }
+  rows.sort((a, b) => b.closed - a.closed || a.source.localeCompare(b.source));
+  return rows;
+}
+
+const sign = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + "%";
+export function scorecardText(rows, days) {
+  if (!rows.length) return "No signals in the ledger" + (days ? " for the last " + days + " days" : "") + " yet. Forward or paste a signal post to start.";
+  const out = ["Signal scorecard" + (days ? " · last " + days + " days" : " · all time") + " (real prices, 0.1% fee per side, equal size, no leverage)", ""];
+  for (const r of rows) {
+    out.push("■ " + r.source);
+    if (!r.closed) out.push("  " + r.checked + " checked, none closed yet" + (r.open ? " (" + r.open + " still open)" : ""));
+    else {
+      out.push("  Closed " + r.closed + " · in profit " + r.wins + " (" + r.win_rate_pct + "%) · average " + sign(r.avg_pnl_after_fees_pct) + " per call after fees");
+      out.push("  All closed calls added up: " + sign(r.total_pnl_after_fees_pct) + " · worst losing run: " + r.worst_losing_run + (r.liquidated_at_stated_leverage ? " · liquidated at the posted leverage: " + r.liquidated_at_stated_leverage : ""));
+      if (r.open) out.push("  Still open: " + r.open);
+    }
+    if (r.never_filled) out.push("  Entry never reached: " + r.never_filled);
+    if (r.not_checkable) out.push("  Could not be checked (no time, no price data, odd levels): " + r.not_checkable);
+    if (r.too_early_to_judge) out.push("  Too early to judge: " + r.closed + " of " + MIN_CLOSED + " closed calls. Until then any result can be luck.");
+    out.push("");
+  }
+  out.push("Past prices, not a forecast. Not financial advice.");
+  return out.join("\n");
+}
+
+// ---------- commands ----------
+function args(argv) {
+  const a = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const x = argv[i];
+    if (x.startsWith("--")) { const k = x.slice(2); const v = argv[i + 1]; if (v === undefined || v.startsWith("--")) a[k] = true; else { a[k] = v; i++; } }
+    else a._.push(x);
+  }
+  return a;
+}
+async function readStdin() {
+  if (process.stdin.isTTY) return "";
+  let s = ""; for await (const ch of process.stdin) s += ch; return s;
+}
+const iso = v => { if (!v || v === true) return null; const t = Date.parse(v); if (!isFinite(t)) throw new Error("--posted-at must be a date and time, e.g. 2026-12-08T14:00:00Z"); return new Date(t).toISOString(); };
+
+export async function cmdCheck(o, deps = {}) {
+  if (o.input && o.input !== true) { // a JSON file {text, source, posted_at}: keeps untrusted post text out of the shell command line
+    let j; try { j = JSON.parse(readFileSync(o.input, "utf8")); } catch { throw new Error("--input must be a JSON file like {\"text\": \"...\", \"source\": \"...\", \"posted_at\": \"...\"}"); }
+    o = { ...o, text: j.text, source: j.source ?? o.source, "posted-at": j.posted_at ?? o["posted-at"] };
+  }
+  const text = String(o.text && o.text !== true ? o.text : (deps.stdin ?? "")).trim();
+  if (!text) throw new Error("No signal text. Pass --text \"...\" or pipe the post on stdin.");
+  const postedAt = iso(o["posted-at"]);
+  const source = o.source && o.source !== true ? String(o.source).slice(0, 80) : "(no source)";
+  const r = await callTool("check_signal_call", { text, ...(postedAt ? { posted_at: postedAt } : {}), ...(o.lang ? { lang: o.lang } : {}) }, deps.fetch);
+  const calls = (r.data && r.data.calls) || [];
+  let saved = 0;
+  if (!o["no-save"] && calls.length) {
+    const L = loadLedger(deps.ledger);
+    const now = new Date(deps.now || Date.now()).toISOString();
+    calls.forEach((c, i) => {
+      upsert(L, { id: keyOf(source, postedAt || c.posted_at, text, i), source, text, request_posted_at: postedAt, added_at: now, last_checked_at: now, ...c });
+      saved++;
+    });
+    saveLedger(L, deps.ledger);
+  }
+  return { text: r.text + (saved ? "\n\nSaved " + saved + " call" + (saved > 1 ? "s" : "") + " to the ledger under \"" + source + "\"." : ""), calls, saved };
+}
+
+export async function cmdRecheck(o, deps = {}) {
+  const L = loadLedger(deps.ledger), now = deps.now || Date.now();
+  const due = L.calls.filter(c => OPEN(c) || c.status === "too_fresh" || c.status === "no_data");
+  let changed = 0, still = 0, failed = 0;
+  const seen = new Set();
+  for (const c of due) {
+    const key = c.source + "|" + (c.request_posted_at || "") + "|" + c.text;
+    if (seen.has(key)) continue; seen.add(key);
+    try {
+      const r = await callTool("check_signal_call", { text: c.text, ...(c.request_posted_at ? { posted_at: c.request_posted_at } : c.posted_at ? { posted_at: c.posted_at } : {}) }, deps.fetch);
+      const calls = (r.data && r.data.calls) || [];
+      calls.forEach((n, i) => {
+        const id = keyOf(c.source, c.request_posted_at || n.posted_at, c.text, i);
+        const before = L.calls.find(x => x.id === id);
+        upsert(L, { id, source: c.source, text: c.text, request_posted_at: c.request_posted_at, added_at: new Date(now).toISOString(), last_checked_at: new Date(now).toISOString(), ...n });
+        if (!before || before.closed !== n.closed || before.status !== n.status) changed++; else still++;
+      });
+    } catch { failed++; }
+  }
+  saveLedger(L, deps.ledger);
+  return { text: due.length ? `Re-checked ${seen.size} post(s): ${changed} changed, ${still} still open${failed ? ", " + failed + " failed (try later)" : ""}.` : "Nothing open to re-check.", changed, still, failed };
+}
+
+export async function cmdPlan(o, deps = {}) {
+  const side = String(o.side || "").toLowerCase();
+  const entry = +o.entry, stop = o.stop !== undefined ? +o.stop : undefined, lev = +(o.leverage || o.lev || 1);
+  if (!["long", "short"].includes(side) || !(entry > 0)) throw new Error("plan needs --side long|short and --entry (and ideally --stop and --leverage)");
+  const coin = o.coin && o.coin !== true ? String(o.coin).toUpperCase() : undefined;
+  // one after another: the free checker limits outside price requests per call, and parallel calls can starve each other
+  const parts = [await callTool("liquidation_price", { side, entry, leverage: lev, ...(stop ? { stop } : {}), ...(coin ? { coin } : {}) }, deps.fetch)];
+  if (o.account && o.risk && stop) parts.push(await callTool("position_size", { account: +o.account, risk_pct: +o.risk, entry, stop, leverage: lev, ...(coin ? { coin } : {}) }, deps.fetch));
+  if (coin && lev > 1) parts.push(await callTool("leverage_survival", { coin, side }, deps.fetch).catch(e => ({ text: "Leverage history: " + e.message })));
+  return { text: parts.map(p => p.text).join("\n\n—\n\n") };
+}
+
+export function cmdList(o, deps = {}) {
+  const L = loadLedger(deps.ledger);
+  const list = L.calls.filter(c => !o.source || o.source === true || c.source === o.source).slice(-25);
+  if (!list.length) return { text: "The ledger is empty.", calls: [] };
+  return { text: list.map(c => `${(c.posted_at || c.added_at || "").slice(0, 16).replace("T", " ")} · ${c.source} · ${c.coin} ${c.side} · ${c.status === "checked" ? (c.closed ? sign(c.pnl_pct) + " closed" : "open") : c.status}`).join("\n"), calls: list };
+}
+
+async function main() {
+  const o = args(process.argv.slice(2)), cmd = o._[0];
+  let r;
+  if (cmd === "check") r = await cmdCheck(o, { stdin: o.input || o.text ? "" : await readStdin() }); // never wait on stdin when the post comes from a file or --text
+  else if (cmd === "recheck") r = await cmdRecheck(o);
+  else if (cmd === "scorecard") { const days = o.days && o.days !== true ? +o.days : null; const rows = scorecard(loadLedger().calls, { days }); r = { text: scorecardText(rows, days), rows }; }
+  else if (cmd === "plan") r = await cmdPlan(o);
+  else if (cmd === "list") r = cmdList(o);
+  else { console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 13).map(l => l.replace(/^\/\/ ?/, "")).join("\n")); return; }
+  console.log(o.json ? JSON.stringify(r, null, 1) : r.text);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main().catch(e => { console.error("Error: " + e.message); process.exit(1); });

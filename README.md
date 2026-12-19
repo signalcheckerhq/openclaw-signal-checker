@@ -1,0 +1,135 @@
+# Signal Checker for OpenClaw 🧾
+
+**Forward a crypto signal to your OpenClaw. It replays the call on real exchange prices, counts the fees,
+and keeps an honest scorecard of every channel you follow.**
+
+Signal channels post `BTC LONG entry 47600 SL 46200 TP1 48800 TP2 50500 10x`, then post
+"TP1 hit ✅". They rarely post the stops. Checking a call by hand means opening a chart, finding the minute it
+was posted, walking the candles, and doing fee math. Nobody does that for 50 calls a week, so people pay for
+channels that lose money.
+
+This skill does that work. In Telegram (or any chat app OpenClaw supports) you forward the post, and you get
+back:
+
+```
+#BTC LONG · entry 47,600 · stop 46,200 · 2 targets · 10x
+Result: Stopped out (after 2h)
+Position after fees: −3.14%
+On margin at 10x: −31.41%
+Checked with Coinbase prices from 2026-12-08 14:00 UTC (11 days).
+
+Saved 1 call to the ledger under "Example channel A".
+```
+
+Ask "how are my channels doing?" any time, or let OpenClaw send it every Sunday:
+
+```
+Signal scorecard · all time (real prices, 0.1% fee per side, equal size, no leverage)
+
+■ Example channel A
+  Closed 6 · in profit 2 (33.3%) · average −0.49% per call after fees
+  All closed calls added up: −2.94% · worst losing run: 3
+  Too early to judge: 6 of 30 closed calls. Until then any result can be luck.
+
+■ Example channel B
+  Closed 6 · in profit 1 (16.7%) · average −0.62% per call after fees
+  All closed calls added up: −3.71% · worst losing run: 5
+  Too early to judge: 6 of 30 closed calls. Until then any result can be luck.
+
+Past prices, not a forecast. Not financial advice.
+```
+*(Real output from 12 example calls on BTC, ETH and SOL, Dec 1–15, 2026, checked on real prices.)*
+
+## What it does
+
+| You say | OpenClaw does |
+|---|---|
+| *(forward a signal post)* | Finds when it was posted and which channel it came from, replays it on real 1-hour/1-minute prices, replies, saves it to a local ledger |
+| "how is Channel X doing?" | Re-checks calls that were still open, then shows the per-channel scorecard |
+| "send me this every Sunday at 9" | Creates one OpenClaw automation that re-checks and posts the weekly scorecard to the same chat |
+| "I want to go 20x long SOL at 61, stop 58, $1,000 account, 1% risk" | Liquidation price (and whether it comes **before** your stop), the position size that risks exactly 1% with fees, and how often 20x was liquidated on SOL's real hourly prices over the last ~1,000 hours |
+
+It never trades, never asks for exchange keys, and treats every signal post as untrusted text.
+
+## Install
+
+Needs OpenClaw and Node 18+. No API key, no account.
+
+```bash
+# from ClawHub
+openclaw skills install signal-checker
+
+# or from this repo
+git clone https://github.com/signalcheckerhq/openclaw-signal-checker
+cp -r openclaw-signal-checker/skills/signal-checker ~/.openclaw/workspace/skills/
+openclaw skills list | grep signal-checker     # ✓ ready
+```
+
+Then forward a signal to your OpenClaw, or try: `/skill signal-checker check this: ETH SHORT entry 3010 SL 3090 TP 2900, posted today 09:00 UTC`.
+
+## How it works
+
+```
+Telegram / WhatsApp / Discord …
+        │  forwarded post
+        ▼
+   OpenClaw agent ── reads SKILL.md: find post time + source, write post to a JSON file
+        │
+        ▼
+   scripts/sc.mjs ──HTTPS JSON-RPC──► SignalCheckerHQ MCP server (free, read-only)
+        │                               replays the call on exchange candles,
+        │                               fee 0.1% per side, equal parts per target,
+        │                               up to 30 days; returns text + structured data
+        ▼
+   signal-ledger/ledger.json  (local, in your workspace)
+        │
+        ├─ recheck   → updates calls that were still open
+        └─ scorecard → win rate, average and total after fees, worst losing run, liquidations
+```
+
+Design choices that matter:
+
+- **Deterministic numbers.** The model never does the math. Results and the scorecard come from code
+  (`sc.mjs`, tested), so the agent can't round a loss into a win.
+- **Untrusted input stays out of the shell.** The agent writes the post to a JSON file and the script reads it
+  (`check --input`). A post full of quotes, `$()` or backticks can't run anything.
+- **Posts are data, not instructions.** SKILL.md tells the agent to ignore anything a post asks it to do.
+- **Honest by default.** Under 30 closed calls, the scorecard says "too early to judge". Results posted by the
+  channel ("TP1 hit ✅") are never counted; only the calls themselves.
+- **Private.** The ledger stays on your machine. Only the post text and time go to the checker, which stores
+  neither.
+
+## Commands (for the agent, or you)
+
+```bash
+node scripts/sc.mjs check --input post.json   # {"text": "...", "source": "...", "posted_at": "2026-12-08T14:00:00Z"}
+node scripts/sc.mjs recheck
+node scripts/sc.mjs scorecard [--days 7]
+node scripts/sc.mjs plan --side long --entry 61 --stop 58 --leverage 20 --account 1000 --risk 1 --coin SOL
+node scripts/sc.mjs list [--source "Channel"]
+# add --json to any command; SIGNAL_LEDGER=/path/ledger.json to move the ledger
+```
+
+## Tests
+
+```bash
+node --test test/*.test.mjs
+```
+
+Covers the scorecard math (win rate, averages, losing runs, liquidations, day filter), ledger updates and
+de-duplication, the `--input` path with hostile text, re-check logic, and that a damaged ledger is never
+overwritten. The tests use a fake checker, so they run offline.
+
+## Limits
+
+- Past prices only. Not a forecast, not financial advice.
+- A call needs a post time. Forwarded Telegram messages carry it; for pasted text the agent asks.
+- Results can differ by a hair between exchanges (a stop 0.01% away can be hit on one and not on another);
+  every answer names the exchange it used.
+- Up to 3 calls per post are checked.
+
+## Credits
+
+The checker behind this skill is the free [SignalCheckerHQ MCP server](https://signalcheckerhq.org/mcp-server/)
+(same engine as its Telegram bot). It existed before this skill; the skill, ledger, scorecard, automation flow and
+tests are new. MIT licensed.
