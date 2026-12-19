@@ -1,0 +1,33 @@
+name: openshell-probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [openshell-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenShell
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
+          sh /tmp/install.sh 2>&1 | tail -30 || true
+          which openshell || ls -la ~/.local/bin /usr/bin/openshell* 2>&1 | head
+          openshell --version || true
+          openshell status || true
+          openshell gateway list || true
+      - name: Sandbox with policy
+        run: |
+          set -x
+          openshell sandbox create --name probe --no-auto-providers --policy openshell/policy.yaml --no-keep -- sh -c '
+            echo "--- allowed: POST /mcp";
+            curl -s -m 20 -X POST https://signalcheckerhq.org/mcp -H "content-type: application/json" -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}" | head -c 200; echo;
+            echo "--- should be blocked: GET /";
+            curl -s -m 20 -o /dev/null -w "%{http_code}\n" https://signalcheckerhq.org/ ;
+            echo "--- should be blocked: pastebin";
+            curl -s -m 20 -o /dev/null -w "%{http_code}\n" https://pastebin.com/ ;
+            echo "--- should be blocked: write outside";
+            touch /etc/x 2>&1; touch /sandbox/ok && echo wrote-sandbox-ok
+          ' || true
+          openshell logs probe --since 10m --source sandbox 2>&1 | grep -E "ALLOWED|DENIED" | tail -20 || true
