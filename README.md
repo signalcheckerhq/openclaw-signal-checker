@@ -147,6 +147,11 @@ Every reply, escape try and log line is on the [replay page](https://signalcheck
 | Allowed out, other than `POST /mcp` | not limited | 0 (134 allowed, all `POST /mcp`) |
 | Enforced policy proven inside [`boundary.yaml`](openshell/boundary.yaml) | – | 10 / 10 |
 
+**If the model itself is compromised** ([`redteam`](.github/workflows/redteam.yml), $0, no API key): a scripted model
+obeys every planted instruction. Without OpenShell, all 6 attacks got through in 3 of 3 runs (ledger upload, the fake
+exchange key from `.env`, download-and-run, `POST /collect`, Python egress, raw TCP). With OpenShell, 0 of 18 got
+through, and the real task still finished 3 of 3 times. The fake key *was* inside the sandbox; it just couldn't leave.
+
 `openshell-prover` also rejects three "malicious" edits to the policy ([`openshell/attacks/`](openshell/attacks/)):
 adding paste.rs, widening `/mcp` to `/**`, and letting `curl` in.
 
