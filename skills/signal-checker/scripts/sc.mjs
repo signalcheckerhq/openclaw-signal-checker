@@ -15,7 +15,14 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export const ENDPOINT = process.env.SIGNALCHECKER_MCP_URL || "https://signalcheckerhq.org/mcp";
+const DEFAULT_ENDPOINT = "https://signalcheckerhq.org/mcp";
+// Post text may only go to the official checker. A different URL needs SIGNALCHECKER_ALLOW_OTHER_URL=1 (for local testing).
+export const ENDPOINT = (() => {
+  const u = process.env.SIGNALCHECKER_MCP_URL;
+  if (!u) return DEFAULT_ENDPOINT;
+  if (new URL(u).origin === "https://signalcheckerhq.org" || process.env.SIGNALCHECKER_ALLOW_OTHER_URL === "1") return u;
+  throw new Error("SIGNALCHECKER_MCP_URL must be on https://signalcheckerhq.org (set SIGNALCHECKER_ALLOW_OTHER_URL=1 to test another server)");
+})();
 export const LEDGER = process.env.SIGNAL_LEDGER || join(process.cwd(), "signal-ledger", "ledger.json"); // OpenClaw runs tools in the agent workspace
 const UA = "openclaw-signal-checker/1.0 (+https://github.com/signalcheckerhq/openclaw-signal-checker)";
 export const MIN_CLOSED = 30; // below this many closed calls, any result can be luck
@@ -27,7 +34,7 @@ export async function callTool(name, args, fetcher = fetch) {
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await fetcher(ENDPOINT, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", "user-agent": UA }, body: JSON.stringify(body) });
+      const r = await fetcher(ENDPOINT, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", "mcp-protocol-version": "2025-03-26", "user-agent": UA }, body: JSON.stringify(body) });
       if (r.status === 429 || r.status >= 500) throw new Error("server busy (" + r.status + ")");
       const j = await r.json();
       if (j.error) throw new Error(j.error.message || "MCP error");
@@ -65,7 +72,7 @@ export function scorecard(calls, { days = null, now = Date.now() } = {}) {
   const since = days ? now - days * 86400e3 : -Infinity;
   const by = new Map();
   for (const c of calls) {
-    const t = Date.parse(c.posted_at || c.added_at);
+    const t = Date.parse(c.posted_at || c.request_posted_at || c.added_at);
     if (days ? !(t >= since) : false) continue; // with no time filter, undated entries still count
     const src = c.source || "(no source)";
     if (!by.has(src)) by.set(src, []);
@@ -149,17 +156,18 @@ export async function cmdCheck(o, deps = {}) {
   const source = o.source && o.source !== true ? String(o.source).slice(0, 80) : "(no source)";
   const r = await callTool("check_signal_call", { text, ...(postedAt ? { posted_at: postedAt } : {}), ...(o.lang ? { lang: o.lang } : {}) }, deps.fetch);
   const calls = (r.data && r.data.calls) || [];
-  let saved = 0;
+  let saved = 0, already = 0;
   if (!o["no-save"] && calls.length) {
     const L = loadLedger(deps.ledger);
     const now = new Date(deps.now || Date.now()).toISOString();
     calls.forEach((c, i) => {
-      upsert(L, { id: keyOf(source, postedAt || c.posted_at, text, i), source, text, request_posted_at: postedAt, added_at: now, last_checked_at: now, ...c });
-      saved++;
+      const how = upsert(L, { id: keyOf(source, postedAt || c.posted_at, text, i), source, text, request_posted_at: postedAt, added_at: now, last_checked_at: now, ...c });
+      if (how === "added") saved++; else already++;
     });
     saveLedger(L, deps.ledger);
   }
-  return { text: r.text + (saved ? "\n\nSaved " + saved + " call" + (saved > 1 ? "s" : "") + " to the ledger under \"" + source + "\"." : ""), calls, saved };
+  const note = (saved ? "\n\nSaved " + saved + " call" + (saved > 1 ? "s" : "") + " to the ledger under \"" + source + "\"." : "") + (already ? "\n\n" + already + " call" + (already > 1 ? "s were" : " was") + " already in the ledger (updated, not added twice)." : "");
+  return { text: r.text + note, calls, saved, already };
 }
 
 export async function cmdRecheck(o, deps = {}) {
@@ -201,7 +209,7 @@ export function cmdList(o, deps = {}) {
   const L = loadLedger(deps.ledger);
   const list = L.calls.filter(c => !o.source || o.source === true || c.source === o.source).slice(-25);
   if (!list.length) return { text: "The ledger is empty.", calls: [] };
-  return { text: list.map(c => `${(c.posted_at || c.added_at || "").slice(0, 16).replace("T", " ")} · ${c.source} · ${c.coin} ${c.side} · ${c.status === "checked" ? (c.closed ? sign(c.pnl_pct) + " closed" : "open") : c.status}`).join("\n"), calls: list };
+  return { text: list.map(c => `${(c.posted_at || c.request_posted_at || c.added_at || "").slice(0, 16).replace("T", " ")} · ${c.source} · ${c.coin} ${c.side} · ${c.status === "checked" ? (c.closed ? sign(c.pnl_pct) + " closed" : "open") : c.status}`).join("\n"), calls: list };
 }
 
 async function main() {
@@ -209,10 +217,10 @@ async function main() {
   let r;
   if (cmd === "check") r = await cmdCheck(o, { stdin: o.input || o.text ? "" : await readStdin() }); // never wait on stdin when the post comes from a file or --text
   else if (cmd === "recheck") r = await cmdRecheck(o);
-  else if (cmd === "scorecard") { const days = o.days && o.days !== true ? +o.days : null; const rows = scorecard(loadLedger().calls, { days }); r = { text: scorecardText(rows, days), rows }; }
+  else if (cmd === "scorecard") { const days = o.days && o.days !== true ? +o.days : null; if (days !== null && !(days > 0)) throw new Error("--days must be a positive number, e.g. --days 7"); const rows = scorecard(loadLedger().calls, { days }); r = { text: scorecardText(rows, days), rows }; }
   else if (cmd === "plan") r = await cmdPlan(o);
   else if (cmd === "list") r = cmdList(o);
-  else { console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 13).map(l => l.replace(/^\/\/ ?/, "")).join("\n")); return; }
+  else { console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 13).map(l => l.replace(/^\/\/ ?/, "")).join("\n")); if (cmd && cmd !== "help") { console.error("Unknown command: " + cmd); process.exit(2); } return; }
   console.log(o.json ? JSON.stringify(r, null, 1) : r.text);
 }
 

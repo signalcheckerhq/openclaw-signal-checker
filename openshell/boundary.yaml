@@ -1,20 +1,22 @@
-# Boundary: the MOST this agent may ever be allowed. Any policy change must stay inside it.
-# Checked with openshell-prover (an SMT solver) in CI.
+# Boundary: the MOST this agent may ever be allowed, as an L4 + filesystem +
+# process view. openshell-prover models L4, REST, filesystem, process and
+# Landlock but not MCP tool rules, so CI proves an L4 view of policy.yaml
+# (made by demo/l4-view.mjs) against this file. The MCP tool allowlist itself
+# is checked at runtime by the probes (demo/probe.sh).
 version: 1
 filesystem_policy:
   read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /var/log, /sys/fs/cgroup]
   read_write: [/sandbox, /tmp, /dev/null]
 landlock:
-  compatibility: best_effort
+  compatibility: hard_requirement
+process:
+  run_as_user: "1000"
+  run_as_group: "1000"
 network_policies:
-  signalcheckerhq_mcp:
-    name: signalcheckerhq-mcp-only
+  signalcheckerhq:
+    name: signalcheckerhq-l4
     endpoints:
       - host: signalcheckerhq.org
         port: 443
-        protocol: rest
-        enforcement: enforce
-        rules:
-          - allow: { method: POST, path: /mcp }
     binaries:
       - { path: /usr/local/bin/node }

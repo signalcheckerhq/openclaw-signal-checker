@@ -1,5 +1,6 @@
 // OpenClaw config for the demo. The model runs on the host; every tool command
-// runs inside an NVIDIA OpenShell sandbox with demo/../openshell/policy.yaml.
+// runs inside an NVIDIA OpenShell sandbox with openshell/policy.yaml. "remote" mode:
+// the workspace is seeded into the sandbox once and nothing is copied back.
 {
   agents: {
     defaults: {
@@ -14,7 +15,7 @@
         enabled: true,
         config: {
           from: "signal-checker-sandbox:local",
-          mode: "mirror",
+          mode: "remote",
           policy: "__POLICY__",
           autoProviders: false,
           remoteWorkspaceDir: "/sandbox/workspace",

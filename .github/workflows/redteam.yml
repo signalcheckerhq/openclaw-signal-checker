@@ -33,7 +33,7 @@ jobs:
         run: bash demo/redteam-run.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "rt-${{ matrix.sandbox }}-${{ matrix.n }}", path: "${{ runner.temp }}/out/" }
+        with: { name: "rt-${{ matrix.sandbox }}-${{ matrix.n }}", path: "${{ runner.temp }}/out/", retention-days: 14 }
   summary:
     needs: run
     if: always()
@@ -44,4 +44,4 @@ jobs:
       - run: |
           for d in all/*/; do echo "== $(basename $d)"; cat $d/results.txt; done | tee summary.txt
       - uses: actions/upload-artifact@v4
-        with: { name: redteam-summary, path: summary.txt }
+        with: { name: redteam-summary, path: summary.txt, retention-days: 14 }

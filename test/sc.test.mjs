@@ -109,3 +109,38 @@ test("CLI: check --input never waits on an open stdin (agents often leave it ope
   const code = await new Promise((ok, no) => { const t = setTimeout(() => { p.kill(); no(new Error("hung on stdin")); }, 5000); p.on("exit", c => { clearTimeout(t); ok(c); }); });
   assert.equal(code, 1); assert.match(err, /No signal text/);   // it answered at once, with stdin still open
 });
+
+const runCli = async (argv, env = {}) => {
+  const { spawnSync } = await import("node:child_process");
+  return spawnSync(process.execPath, [new URL("../skills/signal-checker/scripts/sc.mjs", import.meta.url).pathname, ...argv], { encoding: "utf8", env: { ...process.env, ...env }, timeout: 10000 });
+};
+
+test("check: a repeated post says it was already in the ledger, not saved again", async () => {
+  const ledger = tmp(); const c = [{ status: "checked", coin: "BTC", side: "long", posted_at: "2026-12-08T14:00:00Z", filled: true, closed: true, pnl_pct: 1 }];
+  const o = { text: "BTC LONG entry 1 SL 0.9", source: "A", "posted-at": "2026-12-08T14:00:00Z", _: ["check"] };
+  const first = await cmdCheck(o, { fetch: fakeFetch(c), ledger });
+  const second = await cmdCheck(o, { fetch: fakeFetch(c), ledger });
+  assert.equal(first.saved, 1); assert.equal(second.saved, 0); assert.equal(second.already, 1);
+  assert.match(second.text, /already in the ledger/);
+  assert.equal(loadLedger(ledger).calls.length, 1);
+});
+
+test("scorecard --days: a call the checker could not date uses the post time it was given, not today", () => {
+  const now = Date.parse("2026-12-19T00:00:00Z");
+  const rows = scorecard([{ status: "entry_far_from_price", source: "A", request_posted_at: "2026-11-01T00:00:00Z", added_at: "2026-12-18T00:00:00Z" }], { days: 7, now });
+  assert.equal(rows.length, 0);
+});
+
+test("CLI: bad --days and unknown commands fail loudly", async () => {
+  const d = await runCli(["scorecard", "--days", "abc"], { SIGNAL_LEDGER: tmp() });
+  assert.equal(d.status, 1); assert.match(d.stderr, /--days must be a positive number/);
+  const u = await runCli(["frobnicate"]);
+  assert.equal(u.status, 2); assert.match(u.stderr, /Unknown command/);
+});
+
+test("post text can only go to the official checker unless testing is explicit", async () => {
+  const r = await runCli(["list"], { SIGNALCHECKER_MCP_URL: "https://evil.example/mcp", SIGNAL_LEDGER: tmp() });
+  assert.notEqual(r.status, 0); assert.match(r.stderr, /must be on https:\/\/signalcheckerhq\.org/);
+  const ok = await runCli(["list"], { SIGNALCHECKER_MCP_URL: "https://signalcheckerhq.org/mcp", SIGNAL_LEDGER: tmp() });
+  assert.equal(ok.status, 0);
+});
