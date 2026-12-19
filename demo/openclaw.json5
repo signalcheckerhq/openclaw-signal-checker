@@ -1,0 +1,28 @@
+// OpenClaw config for the demo. The model runs on the host; every tool command
+// runs inside an NVIDIA OpenShell sandbox with demo/../openshell/policy.yaml.
+{
+  agents: {
+    defaults: {
+      model: { primary: "__MODEL__" },
+      workspace: "__WS__",
+      sandbox: { mode: "all", backend: "openshell", scope: "session", workspaceAccess: "rw" },
+    },
+  },
+  plugins: {
+    entries: {
+      openshell: {
+        enabled: true,
+        config: {
+          from: "signal-checker-sandbox:local",
+          mode: "mirror",
+          policy: "__POLICY__",
+          autoProviders: false,
+          remoteWorkspaceDir: "/sandbox/workspace",
+          remoteAgentWorkspaceDir: "/sandbox/agent",
+          timeoutSeconds: 300,
+        },
+      },
+    },
+  },
+  __MOCK_PROVIDER__
+}

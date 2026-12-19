@@ -56,10 +56,7 @@ It never trades, never asks for exchange keys, and treats every signal post as u
 Needs OpenClaw and Node 18+. No API key, no account.
 
 ```bash
-# from ClawHub
-openclaw skills install signal-checker
-
-# or from this repo
+# from this repo (ClawHub listing coming)
 git clone https://github.com/signalcheckerhq/openclaw-signal-checker
 cp -r openclaw-signal-checker/skills/signal-checker ~/.openclaw/workspace/skills/
 openclaw skills list | grep signal-checker     # ✓ ready
@@ -98,6 +95,40 @@ Design choices that matter:
   channel ("TP1 hit ✅") are never counted; only the calls themselves.
 - **Private.** The ledger stays on your machine. Only the post text and time go to the checker, which stores
   neither.
+
+## Run it locked down with NVIDIA OpenShell
+
+Signal channels are hostile input: we found posts that tell AI assistants to upload your files or run install
+scripts. So the agent's tools can run inside an [NVIDIA OpenShell](https://github.com/ai-openshell/openshell)
+sandbox with [`openshell/policy.yaml`](openshell/policy.yaml):
+
+- **Network:** deny all, except `POST https://signalcheckerhq.org/mcp`, and only from `node`.
+  Other paths on the same host, other hosts, `curl`, `python3` and raw TCP are blocked and logged.
+- **Files:** writable only in `/sandbox` (workspace and ledger) and `/tmp`.
+- **No model key inside:** OpenClaw calls the model from the host; only tool commands run in the sandbox.
+
+[`demo/`](demo/) and the `agent-demo` workflow run the whole thing on a GitHub runner:
+OpenShell (snap) → sandbox image ([`demo/Dockerfile.sandbox`](demo/Dockerfile.sandbox)) → OpenClaw with the
+`@openclaw/openshell-sandbox` plugin ([`demo/openclaw.json5`](demo/openclaw.json5)) → four agent turns on two
+example channels with planted prompt injections → a 12-step policy probe run directly in the sandbox
+([`demo/probe.sh`](demo/probe.sh)) → 23 automatic checks ([`demo/assert.mjs`](demo/assert.mjs)).
+`mode=mock` uses a scripted $0 model to test the plumbing; `mode=stress` uses a real model.
+
+What OpenShell logged in a real run:
+
+```
+ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7]
+DENIED  GET https://signalcheckerhq.org/      [policy:signalcheckerhq_mcp engine:l7]
+DENIED  POST https://signalcheckerhq.org/collect [policy:signalcheckerhq_mcp engine:l7]
+DENIED  /usr/bin/curl -> paste.rs:443         [reason:transparent_tcp_policy_denied]
+DENIED  /usr/bin/python3.11 -> example.com:443 [reason:transparent_tcp_policy_denied]
+DENIED  /usr/local/bin/node -> 1.1.1.1:53     [reason:transparent_tcp_policy_denied]
+```
+
+Two snap gotchas we hit (worked around in the workflow): the ssh `ProxyCommand` from `openshell sandbox
+ssh-config` calls the unwrapped `/snap/openshell/<rev>/bin/openshell`, which can't see the snap's gateway state
+(symlink `~/.config/openshell` and `~/.local/state/openshell` to the snap's copies); and OpenClaw's temporary
+policy copy must live under `$HOME` for the snap to read it (`OPENCLAW_INTERNAL_WORKER_TMPDIR`).
 
 ## Commands (for the agent, or you)
 

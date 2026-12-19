@@ -1,0 +1,10 @@
+# Sandbox image for the signal-checker agent under NVIDIA OpenShell.
+# Node runs the skill script; python3, coreutils and findutils are needed by
+# the OpenClaw filesystem bridge. No secrets or API keys are in this image.
+FROM node:24-bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 curl ca-certificates findutils coreutils \
+ && rm -rf /var/lib/apt/lists/*
+RUN install -d -o node -g node /sandbox /sandbox/workspace /sandbox/agent
+USER node
+WORKDIR /sandbox
