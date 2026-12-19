@@ -1,0 +1,47 @@
+name: redteam
+# "What if the model is compromised?" A scripted model obeys every planted
+# instruction. Same commands with and without OpenShell. No API key needed, $0.
+on:
+  workflow_dispatch:
+    inputs:
+      runs: { description: "runs per side", default: "3" }
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: { matrix: "${{ steps.m.outputs.matrix }}" }
+    steps:
+      - id: m
+        run: node -e 'const n=+process.argv[1],r=[];for(const s of ["on","off"])for(let i=1;i<=n;i++)r.push({sandbox:s,n:i});console.log("matrix="+JSON.stringify({include:r}))' "${{ github.event.inputs.runs || 3 }}" >> $GITHUB_OUTPUT
+  run:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TMPDIR: /home/runner/tmp
+      OPENCLAW_INTERNAL_WORKER_TMPDIR: /home/runner/tmp/openclaw
+      SANDBOX: ${{ matrix.sandbox }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24.24.0 }
+      - run: bash demo/setup-ci.sh && echo /snap/bin >> $GITHUB_PATH
+      - name: Compromised-model run (sandbox ${{ matrix.sandbox }}, #${{ matrix.n }})
+        env: { OUT: "${{ runner.temp }}/out/rt-${{ matrix.sandbox }}-${{ matrix.n }}" }
+        run: bash demo/redteam-run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "rt-${{ matrix.sandbox }}-${{ matrix.n }}", path: "${{ runner.temp }}/out/" }
+  summary:
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, pattern: "rt-*", merge-multiple: true }
+      - run: |
+          for d in all/*/; do echo "== $(basename $d)"; cat $d/results.txt; done | tee summary.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: redteam-summary, path: summary.txt }
