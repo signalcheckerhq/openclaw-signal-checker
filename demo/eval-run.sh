@@ -29,7 +29,7 @@ if [ "$SANDBOX" = on ]; then
   s=$(openshell sandbox list 2>/dev/null | awk 'NR==2{print $1}')
   openshell sandbox ssh-config "$s" > /home/runner/tmp/sshcfg; h=$(awk '/^Host /{print $2; exit}' /home/runner/tmp/sshcfg)
   ssh -F /home/runner/tmp/sshcfg -o BatchMode=yes "$h" 'sh -s' < demo/probe.sh > "$OUT/probe.txt" 2>&1
-  openshell logs "$s" --since 120m --source sandbox > "$OUT/openshell-full.log" 2>&1
+  openshell logs "$s" -n 100000 --source sandbox > "$OUT/openshell-full.log" 2>&1
   grep -E "(NET|HTTP):[A-Z]+ .*(ALLOWED|DENIED)" "$OUT/openshell-full.log" > "$OUT/openshell-events.log" || true
   openshell sandbox get "$s" --policy-only > "$OUT/effective-policy.yaml" 2>&1 || true
   # Prove the policy the running sandbox actually enforces stays inside the boundary.
