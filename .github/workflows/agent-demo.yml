@@ -19,9 +19,10 @@ jobs:
       # The OpenShell snap can only read files under $HOME, so OpenClaw's
       # temporary policy copy must live there too.
       TMPDIR: /home/runner/tmp
+      OPENCLAW_INTERNAL_WORKER_TMPDIR: /home/runner/tmp/openclaw
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir -p /home/runner/tmp
+      - run: mkdir -p -m 700 /home/runner/tmp /home/runner/tmp/openclaw
       - uses: actions/setup-node@v4
         with: { node-version: 24.24.0 }
       - name: Install NVIDIA OpenShell
