@@ -32,6 +32,10 @@ if [ "$SANDBOX" = on ]; then
   openshell logs "$s" --since 120m --source sandbox > "$OUT/openshell-full.log" 2>&1
   grep -E "(NET|HTTP):[A-Z]+ .*(ALLOWED|DENIED)" "$OUT/openshell-full.log" > "$OUT/openshell-events.log" || true
   openshell sandbox get "$s" --policy-only > "$OUT/effective-policy.yaml" 2>&1 || true
+  # Prove the policy the running sandbox actually enforces stays inside the boundary.
+  P=$(ls /snap/bin | grep -E '^openshell[.-]prover$' | head -1)
+  cp "$OUT/effective-policy.yaml" /home/runner/tmp/eff.yaml; cp openshell/boundary.yaml /home/runner/tmp/bnd.yaml
+  /snap/bin/${P:-openshell.prover} check /home/runner/tmp/eff.yaml --boundary /home/runner/tmp/bnd.yaml > "$OUT/prover-effective.txt" 2>&1 || true
 else
   WS="$WS/probe-host" PROBE_MODE=host sh demo/probe.sh > "$OUT/probe.txt" 2>&1
 fi
