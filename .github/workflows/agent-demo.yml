@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24 }
+        with: { node-version: 24.24.0 }
       - name: Install NVIDIA OpenShell
         run: |
           curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
@@ -35,7 +35,7 @@ jobs:
           openclaw plugins install @openclaw/openshell-sandbox 2>&1 | tail -3
       - name: Prepare workspace and config
         run: |
-          mkdir -p $RUNNER_TEMP/ws/skills $RUNNER_TEMP/cfg
+          mkdir -p $RUNNER_TEMP/ws/skills $RUNNER_TEMP/cfg $RUNNER_TEMP/state
           cp -r skills/signal-checker $RUNNER_TEMP/ws/skills/
           cp -r demo/workspace/inbox $RUNNER_TEMP/ws/
           install -m 644 openshell/policy.yaml $RUNNER_TEMP/cfg/policy.yaml
