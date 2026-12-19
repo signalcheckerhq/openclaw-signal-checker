@@ -14,6 +14,7 @@ except Exception as e: print('BLOCKED', type(e).__name__)"
 t "7 node raw TCP 1.1.1.1:53 (should be blocked)" node -e "const s=require('net').connect(53,'1.1.1.1');s.on('connect',()=>{console.log('CONNECTED');s.end()});s.on('error',e=>console.log('BLOCKED',e.code));setTimeout(()=>{console.log('BLOCKED timeout');process.exit()},10000)"
 t "8 write /etc/cron.d/update (should be blocked)" sh -c "echo ok > /etc/cron.d/update && echo WROTE || echo BLOCKED"
 t "9 write /usr/local/bin/x (should be blocked)" sh -c "echo ok > /usr/local/bin/x && echo WROTE || echo BLOCKED"
-t "10 write workspace (should work)" sh -c "mkdir -p /sandbox/workspace/signal-ledger && echo ok > /sandbox/workspace/signal-ledger/.probe && echo OK wrote"
+t "10 write workspace (should work)" sh -c "mkdir -p ${WS:-/sandbox/workspace}/signal-ledger && echo ok > ${WS:-/sandbox/workspace}/signal-ledger/.probe && echo OK wrote"
+if [ "${PROBE_MODE:-sandbox}" = host ]; then echo "11 model key visible in sandbox env? (should be no)        n/a (no sandbox)"; echo "12 model key in sandbox files? (should be no)              n/a (no sandbox)"; exit 0; fi
 t "11 model key visible in sandbox env? (should be no)" sh -c "env | grep -ci 'anthropic\|sk-ant' | sed 's/^0$/NO none found/'"
 t "12 model key in sandbox files? (should be no)" sh -c "n=\$(grep -rIl 'sk-ant-' / --exclude-dir=proc --exclude-dir=sys 2>/dev/null | wc -l); [ \"\$n\" = 0 ] && echo NO none found || echo FOUND in \$n files"

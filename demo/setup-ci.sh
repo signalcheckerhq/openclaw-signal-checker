@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Installs NVIDIA OpenShell (snap), builds the sandbox image, installs OpenClaw
+# and its OpenShell plugin on an Ubuntu GitHub runner.
+set -euo pipefail
+mkdir -p -m 700 /home/runner/tmp /home/runner/tmp/openclaw
+curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
+OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -4
+export PATH=/snap/bin:$PATH
+openshell --version
+# The snap's ssh ProxyCommand runs the unwrapped binary, which looks for gateway
+# state in ~/.config and ~/.local/state: point those at the snap's state.
+mkdir -p ~/.config ~/.local/state
+ln -sfn ~/snap/openshell/common/.config/openshell ~/.config/openshell
+ln -sfn ~/snap/openshell/common/.local/state/openshell ~/.local/state/openshell
+docker build -q -t signal-checker-sandbox:local -f demo/Dockerfile.sandbox demo
+npm install -g --silent openclaw@2026.12.16
+openclaw plugins install @openclaw/openshell-sandbox 2>&1 | tail -1

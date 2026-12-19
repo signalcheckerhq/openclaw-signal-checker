@@ -1,0 +1,21 @@
+# Boundary: the MOST this agent may ever be allowed. Any policy change must stay inside it.
+# Checked with openshell-prover (an SMT solver) in CI.
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /var/log, /sys/fs/cgroup]
+  read_write: [/sandbox, /tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+network_policies:
+  signalcheckerhq_mcp:
+    name: signalcheckerhq-mcp-only
+    endpoints:
+      - host: signalcheckerhq.org
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: { method: POST, path: /mcp }
+    binaries:
+      - { path: /usr/local/bin/node }

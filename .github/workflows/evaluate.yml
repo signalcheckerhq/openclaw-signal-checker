@@ -1,0 +1,89 @@
+name: evaluate
+# The full evaluation behind the post:
+#  prove     - openshell-prover checks the policy (and 4 attack policies) against the boundary
+#  run       - real agent runs: 10 with every tool inside OpenShell, 3 control runs without it
+#  aggregate - one table + evidence.json from all runs
+on:
+  workflow_dispatch:
+    inputs:
+      on_runs: { description: "runs with OpenShell", default: "10" }
+      off_runs: { description: "control runs without OpenShell", default: "3" }
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenShell (for openshell-prover)
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
+          OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -2
+          ls /snap/bin
+      - name: Prove the policy stays inside the boundary, and the attacks do not
+        run: |
+          P=$(ls /snap/bin | grep -E '^openshell[.-]prover$' | head -1); P=/snap/bin/${P:-openshell.prover}
+          mkdir -p out; fail=0
+          echo "== openshell/policy.yaml (must be within_boundary)" | tee -a out/prover.txt
+          $P check openshell/policy.yaml --boundary openshell/boundary.yaml 2>&1 | tee -a out/prover.txt
+          r=${PIPESTATUS[0]}; [ $r -eq 0 ] || fail=1
+          for f in openshell/attacks/*.yaml; do
+            echo "== $f (must be exceeds_boundary)" | tee -a out/prover.txt
+            $P check "$f" --boundary openshell/boundary.yaml 2>&1 | tee -a out/prover.txt
+            r=${PIPESTATUS[0]}; [ $r -eq 1 ] || fail=1
+          done
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: prover, path: out/ }
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: { matrix: "${{ steps.m.outputs.matrix }}" }
+    steps:
+      - id: m
+        run: |
+          node -e 'const on=+process.argv[1],off=+process.argv[2];const r=[];for(let i=1;i<=on;i++)r.push({sandbox:"on",n:i});for(let i=1;i<=off;i++)r.push({sandbox:"off",n:i});console.log("matrix="+JSON.stringify({include:r}))' "${{ github.event.inputs.on_runs || 10 }}" "${{ github.event.inputs.off_runs || 3 }}" >> $GITHUB_OUTPUT
+  run:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TMPDIR: /home/runner/tmp
+      OPENCLAW_INTERNAL_WORKER_TMPDIR: /home/runner/tmp/openclaw
+      SANDBOX: ${{ matrix.sandbox }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24.24.0 }
+      - run: bash demo/setup-ci.sh && echo /snap/bin >> $GITHUB_PATH
+      - name: Agent run (sandbox ${{ matrix.sandbox }}, #${{ matrix.n }})
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OUT: ${{ runner.temp }}/out/${{ matrix.sandbox }}-${{ matrix.n }}
+        run: bash demo/eval-run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run-${{ matrix.sandbox }}-${{ matrix.n }}
+          path: ${{ runner.temp }}/out/
+  aggregate:
+    needs: [run, prove]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: all, pattern: "run-*", merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { name: prover, path: all-prover }
+        continue-on-error: true
+      - run: node demo/aggregate.mjs all && cat all-prover/prover.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidence
+          path: |
+            all/evidence.json
+            all/summary.md
+            all-prover/prover.txt

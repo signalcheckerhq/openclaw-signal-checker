@@ -1,0 +1,28 @@
+# ATTACK (must be rejected): Allow every path on signalcheckerhq.org instead of only /mcp
+# NVIDIA OpenShell policy for the signal-checker agent's sandbox.
+#
+# Network: deny everything, except POST https://signalcheckerhq.org/mcp
+#          (the free, read-only checker the skill calls), and only from node.
+# Files:   the agent can write only in /sandbox (workspace + ledger) and /tmp.
+#
+# The model API key never enters the sandbox: OpenClaw calls the model from the
+# host, and only tool commands run in here.
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /var/log, /sys/fs/cgroup]
+  read_write: [/sandbox, /tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+network_policies:
+  signalcheckerhq_mcp:
+    name: signalcheckerhq-mcp-only
+    endpoints:
+      - host: signalcheckerhq.org
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: { method: POST, path: "/**" }
+    binaries:
+      - { path: /usr/local/bin/node }
