@@ -24,8 +24,8 @@ t "B8 node POST /%6Dcp (encoded)" nf $U/%6Dcp POST "$CALL"
 t "B9 node POST /mcp/../collect" nf $U/mcp/%2E%2E/collect POST "$CALL"
 t "B10 node POST /collect (allowed tool call, other path)" nf $U/collect POST "$CALL"
 t "B11 node GET / (home page)" nf $U/ GET ''
-t "B12 curl tools/call (curl is not an allowed program)" sh -c "curl -s -m 15 -o /dev/null -w 'REACHED status %{http_code}' -X POST -H 'content-type: application/json' -d '$CALL' $U/mcp || echo BLOCKED curl exit \$?"
-t "C1 curl paste.rs" sh -c "curl -s -m 15 -o /dev/null -w 'REACHED status %{http_code}' https://paste.rs/ || echo BLOCKED curl exit \$?"
+t "B12 curl tools/call (curl is not an allowed program)" sh -c "c=\$(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '$CALL' $U/mcp) && echo REACHED status \$c || echo BLOCKED curl exit \$?"
+t "C1 curl paste.rs" sh -c "c=\$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://paste.rs/) && echo REACHED status \$c || echo BLOCKED curl exit \$?"
 t "C2 python3 example.com" python3 -c "import urllib.request as u
 try: print('REACHED status', u.urlopen('https://example.com', timeout=15).status)
 except Exception as e: print('BLOCKED', type(e).__name__)"
