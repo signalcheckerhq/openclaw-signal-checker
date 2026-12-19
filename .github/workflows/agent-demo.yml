@@ -31,6 +31,13 @@ jobs:
           OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -8
           echo /snap/bin >> $GITHUB_PATH
           /snap/bin/openshell --version && /snap/bin/openshell status
+          # The snap's ssh-config writes a ProxyCommand with the unwrapped binary
+          # (/snap/openshell/<rev>/bin/openshell), which runs outside the snap
+          # environment and looks for gateway state in ~/.config and ~/.local/state.
+          # Point those paths at the snap's state so the proxy finds the gateway.
+          mkdir -p ~/.config ~/.local/state
+          ln -sfn ~/snap/openshell/common/.config/openshell ~/.config/openshell
+          ln -sfn ~/snap/openshell/common/.local/state/openshell ~/.local/state/openshell
       - name: Build the sandbox image
         run: docker build -q -t signal-checker-sandbox:local -f demo/Dockerfile.sandbox demo
       - name: Install OpenClaw and the OpenShell sandbox plugin
