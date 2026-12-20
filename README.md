@@ -1,5 +1,7 @@
 # Signal Checker for OpenClaw
 
+[Demo video (2.5 min)](https://youtu.be/U8FnS1_hZJI) · [Write-up on DEV](https://dev.to/signalcheckerhq/signal-checker-an-openclaw-agent-that-audits-crypto-signal-channels-allowed-one-kind-of-request-1f6d) · [Replay every run](https://signalcheckerhq.github.io/openclaw-signal-checker/)
+
 **Forward a crypto signal to your OpenClaw. It replays the call on real exchange prices, counts the fees,
 and keeps an honest scorecard of every channel you follow.**
 
