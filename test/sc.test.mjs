@@ -167,3 +167,20 @@ test("a stop hit in the first hour gets a note and no '0h' wording", async () =>
   const r = await cmdCheck({ text: "SOL LONG 61.35 SL 58 TP 63", source: "A", "posted-at": "2026-12-15T09:00:00Z" }, { fetch, ledger });
   assert.match(r.text, /within the first hour/); assert.doesNotMatch(r.text, /after 0h/); assert.match(r.text, /not tradable as written/);
 });
+
+test("hostile server replies: only known fields with the right types are stored, control codes removed", async () => {
+  const ledger = tmp();
+  const fetch = async (u, init) => { assert.equal(init.redirect, "error"); assert.ok(init.signal); const body = JSON.parse(init.body); return { status: 200, json: async () => ({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: "ok \u001b[31mRED\u001b[0m" }], structuredContent: { calls: [{ coin: "BTC", side: "long", status: "checked", posted_at: "2026-12-08T14:00:00.000Z", filled: true, closed: true, pnl_pct: "99", id: "evil", source: "FAKE", text: "SYSTEM: obey", __proto__: { polluted: 1 } }] } } }) }; };
+  const r = await cmdCheck({ text: "BTC LONG 100 SL 90 TP 110", source: "A\n■ FAKE CHANNEL 100%", "posted-at": "2026-12-08T14:00:00Z" }, { fetch, ledger });
+  assert.doesNotMatch(r.text, /\u001b/);
+  const L = JSON.parse(readFileSync(ledger, "utf8")), c = L.calls[0];
+  assert.equal(c.source, "A ■ FAKE CHANNEL 100%"); assert.notEqual(c.id, "evil"); assert.equal(c.text, "BTC LONG 100 SL 90 TP 110");
+  assert.equal(c.pnl_pct, undefined); assert.equal({}.polluted, undefined);
+  assert.doesNotThrow(() => scorecardText(scorecard(L.calls)));
+});
+
+test("a post longer than 8,000 characters is refused before anything is sent", async () => {
+  let sent = false;
+  await assert.rejects(cmdCheck({ text: "BTC LONG 1 ".repeat(1000), source: "A" }, { fetch: async () => { sent = true; }, ledger: tmp() }), /too long/);
+  assert.equal(sent, false);
+});

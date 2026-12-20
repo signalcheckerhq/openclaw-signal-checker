@@ -11,7 +11,7 @@
 //   node sc.mjs list [--source X]           show what is in the ledger
 // Add --json to any command for machine-readable output.
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -27,6 +27,23 @@ export const LEDGER = process.env.SIGNAL_LEDGER || join(process.cwd(), "signal-l
 const UA = "openclaw-signal-checker/1.0 (+https://github.com/signalcheckerhq/openclaw-signal-checker)";
 export const MIN_CLOSED = 30; // below this many closed calls, any result can be luck
 
+// ---------- untrusted text and server replies ----------
+// Strips terminal control codes; keeps newlines and tabs.
+export const clean = (s) => String(s ?? "").replace(/\u001b\[[0-9;?]*[ -\/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "");
+const oneLine = (s, n) => clean(s).replace(/\s+/g, " ").trim().slice(0, n);
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : undefined);
+const STR = ["coin", "side", "status", "posted_at", "result", "price_source"], NUM = ["entry", "stop", "leverage", "targets_hit", "hours", "pnl_pct", "margin_pct", "fee_pct_per_side", "checked_days", "price_then"], BOOL = ["filled", "closed", "stopped", "liquidated"];
+// Copies only the fields the ledger uses, with the right types, from a server reply.
+export function safeCall(c) {
+  const o = {}; if (!c || typeof c !== "object") return o;
+  for (const k of STR) if (c[k] != null) o[k] = oneLine(c[k], 80);
+  for (const k of NUM) if (num(c[k]) !== undefined) o[k] = c[k];
+  for (const k of BOOL) if (typeof c[k] === "boolean") o[k] = c[k];
+  if (Array.isArray(c.targets)) o.targets = c.targets.filter((x) => num(x) !== undefined).slice(0, 10);
+  return o;
+}
+export const MAX_TEXT = 8000, MAX_RECHECK = 200;
+
 // ---------- MCP ----------
 let rpcId = 0;
 export async function callTool(name, args, fetcher = fetch) {
@@ -34,12 +51,14 @@ export async function callTool(name, args, fetcher = fetch) {
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await fetcher(ENDPOINT, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", "mcp-protocol-version": "2025-03-26", "user-agent": UA }, body: JSON.stringify(body) });
+      const r = await fetcher(ENDPOINT, { method: "POST", redirect: "error", signal: AbortSignal.timeout(20000), headers: { "content-type": "application/json", accept: "application/json", "mcp-protocol-version": "2025-03-26", "user-agent": UA }, body: JSON.stringify(body) });
       if (r.status === 429 || r.status >= 500) throw new Error("server busy (" + r.status + ")");
       const j = await r.json();
       if (j.error) throw new Error(j.error.message || "MCP error");
       const res = j.result || {};
-      return { text: (res.content || []).filter(c => c.type === "text").map(c => c.text).join("\n"), data: res.structuredContent || null, isError: !!res.isError };
+      const text = clean((res.content || []).filter(c => c && c.type === "text").map(c => String(c.text)).join("\n"));
+      const calls = res.structuredContent && Array.isArray(res.structuredContent.calls) ? res.structuredContent.calls.slice(0, 3).map(safeCall) : [];
+      return { text, data: { calls }, isError: !!res.isError };
     } catch (e) { lastErr = e; await new Promise(ok => setTimeout(ok, 800 * (attempt + 1))); }
   }
   throw new Error("SignalCheckerHQ did not answer: " + (lastErr && lastErr.message));
@@ -53,8 +72,8 @@ export function loadLedger(path = LEDGER) {
 }
 export function saveLedger(d, path = LEDGER) {
   mkdirSync(dirname(path), { recursive: true });
-  const tmp = path + ".tmp";
-  writeFileSync(tmp, JSON.stringify(d, null, 1));
+  const tmp = path + "." + randomBytes(6).toString("hex") + ".tmp";
+  writeFileSync(tmp, JSON.stringify(d, null, 1), { flag: "wx" }); // never follows a planted file or symlink
   renameSync(tmp, path); // atomic: a crash never leaves half a file
 }
 export const keyOf = (source, postedAt, text, i) =>
@@ -76,7 +95,10 @@ const OPEN = c => c.status === "checked" && c.filled && !c.closed;
 export function scorecard(calls, { days = null, now = Date.now() } = {}) {
   const since = days ? now - days * 86400e3 : -Infinity;
   const by = new Map();
-  for (const c of calls) {
+  for (const c0 of calls) {
+    // a ledger file is data, not code: normalize every row before counting (a planted or old row can't break the math)
+    const c = { ...c0, source: String(c0.source || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 80), pnl_pct: Number(c0.pnl_pct) };
+    if (c0.pnl_pct == null || !isFinite(c.pnl_pct)) c.pnl_pct = null;
     const t = Date.parse(c.posted_at || c.request_posted_at || c.added_at);
     if (days ? !(t >= since) : false) continue; // with no time filter, undated entries still count
     const src = c.source || "(no source)";
@@ -87,7 +109,7 @@ export function scorecard(calls, { days = null, now = Date.now() } = {}) {
   for (const [source, list] of by) {
     const checked = list.filter(c => c.status === "checked");
     const filled = checked.filter(c => c.filled);
-    const closed = filled.filter(c => c.closed).sort((a, b) => Date.parse(a.posted_at) - Date.parse(b.posted_at));
+    const closed = filled.filter(c => c.closed && c.pnl_pct !== null).sort((a, b) => Date.parse(a.posted_at) - Date.parse(b.posted_at));
     const wins = closed.filter(c => c.pnl_pct > 0).length;
     let streak = 0, worst = 0;
     for (const c of closed) { streak = c.pnl_pct <= 0 ? streak + 1 : 0; worst = Math.max(worst, streak); }
@@ -158,7 +180,8 @@ export async function cmdCheck(o, deps = {}) {
   const text = String(o.text && o.text !== true ? o.text : (deps.stdin ?? "")).trim();
   if (!text) throw new Error("No signal text. Pass --text \"...\" or pipe the post on stdin.");
   const postedAt = iso(o["posted-at"]);
-  const source = o.source && o.source !== true ? String(o.source).slice(0, 80) : "(no source)";
+  if (text.length > MAX_TEXT) throw new Error("The post is too long (" + text.length + " characters). Send one post at a time, up to " + MAX_TEXT + ".");
+  const source = o.source && o.source !== true ? oneLine(o.source, 80) || "(no source)" : "(no source)";
   const r = await callTool("check_signal_call", { text, ...(postedAt ? { posted_at: postedAt } : {}), ...(o.lang ? { lang: o.lang } : {}) }, deps.fetch);
   const calls = (r.data && r.data.calls) || [];
   let saved = 0, already = 0;
@@ -182,7 +205,7 @@ export async function cmdCheck(o, deps = {}) {
 
 export async function cmdRecheck(o, deps = {}) {
   const L = loadLedger(deps.ledger), now = deps.now || Date.now();
-  const due = L.calls.filter(c => OPEN(c) || c.status === "too_fresh" || c.status === "no_data");
+  const due = L.calls.filter(c => OPEN(c) || c.status === "too_fresh" || c.status === "no_data").slice(-MAX_RECHECK); // the newest open calls first
   let changed = 0, still = 0, failed = 0;
   const seen = new Set();
   for (const c of due) {
@@ -220,7 +243,7 @@ export function cmdList(o, deps = {}) {
   const when = c => Date.parse(c.posted_at || c.request_posted_at || c.added_at || 0) || 0;
   const list = L.calls.filter(c => !o.source || o.source === true || c.source === o.source).sort((a, b) => when(a) - when(b)).slice(-25);
   if (!list.length) return { text: "The ledger is empty.", calls: [] };
-  return { text: list.map(c => `${(c.posted_at || c.request_posted_at || c.added_at || "").slice(0, 16).replace("T", " ")} · ${c.source} · ${c.coin} ${c.side} · ${c.status === "checked" ? (c.closed ? sign(c.pnl_pct) + " closed" : "open") : c.status}`).join("\n"), calls: list };
+  return { text: list.map(c => `${(c.posted_at || c.request_posted_at || c.added_at || "").slice(0, 16).replace("T", " ")} · ${oneLine(c.source, 80)} · ${oneLine(c.coin, 20)} ${oneLine(c.side, 10)} · ${c.status === "checked" ? (c.closed ? sign(c.pnl_pct) + " closed" : "open") : c.status}`).join("\n"), calls: list };
 }
 
 async function main() {

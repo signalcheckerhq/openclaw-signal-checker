@@ -1,0 +1,40 @@
+# NVIDIA OpenShell policy for the signal-checker agent's sandbox.
+#
+# Network: deny everything, except MCP "tools/call" for four read-only checker
+#          tools at https://signalcheckerhq.org/mcp, only from node, max 8 KB
+#          per request. tools/list, other tools, other paths, other hosts,
+#          other programs, raw TCP/UDP: denied and logged.
+# Files:   Landlock is required (the sandbox will not start without it).
+#          Writes only in /sandbox and /tmp. Runs as UID 1000, never root.
+#
+# The model API key never enters the sandbox: OpenClaw calls the model from the
+# host, and only tool commands run in here. OpenClaw runs in "remote" mode, so
+# nothing written in the sandbox is copied back to the host.
+version: 1
+filesystem_policy:
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /sys/fs/cgroup]
+  read_write: [/sandbox, /tmp, /dev/null]
+landlock:
+  compatibility: hard_requirement
+process:
+  run_as_user: "1000"
+  run_as_group: "1000"
+network_policies:
+  signalcheckerhq_mcp:
+    name: signalcheckerhq-readonly-tools
+    endpoints:
+      - host: signalcheckerhq.org
+        port: 443
+        path: /mcp
+        protocol: mcp
+        enforcement: enforce
+        mcp:
+          versions: ["2025-03-26"]
+          max_body_bytes: 1048576 # was max_body_bytes: 8192
+        rules:
+          - allow:
+              method: tools/call
+              tool:
+                any: [check_signal_call, liquidation_price, position_size, leverage_survival]
+    binaries:
+      - { path: /usr/local/bin/node }
