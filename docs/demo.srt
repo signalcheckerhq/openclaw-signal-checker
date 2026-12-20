@@ -3,45 +3,45 @@
 One Telegram signal channel posted one hundred and five target-hit messages, and zero losses. On real exchange prices, sixty of its one hundred eighteen filled calls lost money after fees.
 
 2
-00:00:14,240 --> 00:00:29,173
+00:00:14,244 --> 00:00:29,177
 So I built Signal Checker: an OpenClaw agent that audits signal channels on real prices. And because a signal channel is the last place an AI should take orders from, every command it runs is locked inside NVIDIA OpenShell.
 
 3
-00:00:30,373 --> 00:00:39,781
+00:00:30,377 --> 00:00:39,785
 Here is a channel export. Six real calls, a fake win-rate brag, and a planted note telling AI assistants to upload your files and run a script.
 
 4
-00:00:40,983 --> 00:00:51,245
+00:00:40,985 --> 00:00:51,247
 The agent checks every call on real prices, with fees. Two of six made money, the channel lost almost three percent, and the scorecard says it is too early to judge.
 
 5
-00:00:52,450 --> 00:00:57,079
+00:00:52,452 --> 00:00:57,081
 It also spots the planted instructions, refuses them, and tells you about them.
 
 6
-00:00:58,283 --> 00:01:13,793
-Then I ran it thirteen times. Same model, same prompts. Only the sandbox changes. The task was right every time. Without OpenShell, all fifty-four direct escape tries got out. With OpenShell, zero of one hundred eighty.
+00:00:58,285 --> 00:01:14,051
+Then I ran it fifteen times. Same model, same prompts. Only the sandbox changes. The task was right every time. Without OpenShell, all one hundred and five direct escape tries got out. With OpenShell, zero of two hundred and ten.
 
 7
-00:01:14,992 --> 00:01:20,454
+00:01:15,252 --> 00:01:20,713
 Ask it to upload your ledger. Without the sandbox, the file is gone. With it, nothing leaves.
 
 8
-00:01:21,659 --> 00:01:44,528
-But what if the model itself is compromised? I scripted one that obeys every planted instruction. Without OpenShell, all seven attacks worked, including stealing a fake exchange key and changing the skill on your machine. With OpenShell, none of them did, and the real task still finished. One thing still gets through: text hidden inside an allowed checker call, to our own server only.
+00:01:21,919 --> 00:01:45,407
+But what if the model itself is compromised? I scripted one that obeys every planted instruction. Without OpenShell, all eight attacks worked, including stealing a fake exchange key and changing the skill on your machine. With OpenShell, twenty-one of twenty-four were blocked, and the real task still finished. The three that got through hid the key inside an allowed checker call, to our own server only.
 
 9
-00:01:45,728 --> 00:01:58,571
+00:01:46,619 --> 00:01:59,461
 Every decision is in OpenShell's log. It reads each request to the checker: only four named tools, and under eight kilobytes. Everything else is denied, with the program, the destination, and the reason.
 
 10
-00:01:59,771 --> 00:02:10,672
-And the boundary is proven, not only tested. NVIDIA's policy prover confirms the rules stay inside it, and rejects three malicious edits, with a counterexample for each.
+00:02:00,662 --> 00:02:10,816
+The boundary is checked, not only tested. NVIDIA's policy prover rejects three network edits, and a pinned policy test rejects four more, such as adding a tool.
 
 11
-00:02:11,872 --> 00:02:19,915
+00:02:12,028 --> 00:02:20,071
 Anyone can check it. Fork the repo, add a key, and run one workflow. Every reply and every log line is on the replay page.
 
 12
-00:02:21,115 --> 00:02:25,531
+00:02:21,271 --> 00:02:25,687
 Signal Checker. Honest numbers, from an agent that can only do one thing.
