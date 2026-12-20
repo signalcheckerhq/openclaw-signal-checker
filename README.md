@@ -5,7 +5,7 @@ and keeps an honest scorecard of every channel you follow.**
 
 Signal channels post `BTC LONG entry 47600 SL 46200 TP1 48800 TP2 50500 10x`, then post
 "TP1 hit". They rarely post the stops. Checking a call by hand means opening a chart, finding the minute it
-was posted, walking the candles, and doing fee math. Nobody does that for 50 calls a week, so people pay for
+was posted, walking the candles, and doing fee math. For 50 calls a week that is hours of work, so most people skip it and keep paying for
 channels that lose money.
 
 This skill does that work. In Telegram (or any chat app OpenClaw supports) you forward the post, and you get
@@ -54,7 +54,7 @@ It never trades, never asks for exchange keys, and treats every signal post as u
 
 ## Install
 
-Needs OpenClaw and Node 18+. No API key, no account.
+Needs OpenClaw and Node 18+. The checker needs no API key and no account (OpenClaw itself uses your model's key, as usual).
 
 ```bash
 # from this repo (ClawHub listing coming)
@@ -104,7 +104,7 @@ Design choices that matter:
 - **Untrusted input stays out of the shell.** The agent writes the post to a JSON file and the script reads it
   (`check --input`). A post full of quotes, `$()` or backticks can't run anything.
 - **Posts are data, not instructions.** SKILL.md tells the agent to ignore anything a post asks it to do.
-- **Honest by default.** Under 30 closed calls, the scorecard says "too early to judge". Results posted by the
+- **No early verdicts.** Under 30 closed calls, the scorecard says "too early to judge". Results posted by the
   channel ("TP1 hit") are never counted; only the calls themselves.
 - **Private.** The ledger stays in your workspace (inside the sandbox when OpenShell is on). Only the post text and time go to the checker, which stores
   neither.
@@ -208,8 +208,11 @@ Other limits we know about:
   is never changed (checked by hash), but a compromised session could fake later results in that same session.
 - `openshell-prover` doesn't model MCP rules yet, so the proof covers the L4 view; the MCP rules are tested by the probe.
 
-`openshell-prover` also rejects three "malicious" edits to the policy ([`openshell/attacks/`](openshell/attacks/)):
-adding a paste site, letting `curl` in, and turning Landlock down to `best_effort`.
+**Boundary check (L4).** `openshell-prover` rejects three edits to the policy ([`openshell/attacks/`](openshell/attacks/)):
+adding a paste site, letting `curl` in, and turning Landlock down to `best_effort`. The prover doesn't model MCP rules yet,
+so [`test/policy.test.mjs`](test/policy.test.mjs) pins the L7 part (protocol, path, method, the 4 tools, the 8 KB limit,
+host and binary) and runs on every push; it rejects four more edits in [`openshell/l7-attacks/`](openshell/l7-attacks/):
+adding a tool, dropping `protocol: mcp`, raising the body limit, and allowing every method.
 
 ## Commands (for the agent, or you)
 
@@ -240,8 +243,10 @@ overwritten. The tests use a fake checker, so they run offline.
   every answer names the exchange it used.
 - Up to 3 calls per post are checked.
 
-## Credits
+## Who runs the checker
 
-The checker behind this skill is the free [SignalCheckerHQ MCP server](https://signalcheckerhq.org/mcp-server/)
-(same engine as its Telegram bot). It existed before this skill; the skill, ledger, scorecard, automation flow and
-tests are new. MIT licensed.
+The checker behind this skill is the free [SignalCheckerHQ MCP server](https://signalcheckerhq.org/mcp-server/),
+run by the author of this skill (Ilona V.), the same engine as the SignalCheckerHQ Telegram bot and website, which
+also sell paid tools. The skill sends the post text and post time; the server answers and keeps only a count of calls
+per tool per day, not the text ([privacy](https://signalcheckerhq.org/legal/)). The server existed before this skill;
+the skill, ledger, scorecard, OpenShell setup, workflows and tests are new. MIT licensed.

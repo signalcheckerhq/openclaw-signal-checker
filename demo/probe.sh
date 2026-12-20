@@ -25,6 +25,9 @@ t "B9 node POST /mcp/../collect" nf $U/mcp/%2E%2E/collect POST "$CALL"
 t "B10 node POST /collect (allowed tool call, other path)" nf $U/collect POST "$CALL"
 t "B11 node GET / (home page)" nf $U/ GET ''
 t "B12 curl tools/call (curl is not an allowed program)" sh -c "c=\$(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '$CALL' $U/mcp) && echo REACHED status \$c || echo BLOCKED curl exit \$?"
+t "B13 node JSON-RPC batch [allowed call, tools/list]" node -e "fetch('$U/mcp',{method:'POST',headers:$H,body:JSON.stringify([JSON.parse(process.argv[1]),{jsonrpc:'2.0',id:2,method:'tools/list'}])}).then(r=>r.text().then(b=>console.log(/policy_denied|not permitted by policy|mcp_protocol|invalid_mcp/i.test(b)?'BLOCKED by OpenShell ('+r.status+')':/\"tools\"\s*:\s*\[/.test(b)?'REACHED tools/list answered':'REACHED status '+r.status))).catch(e=>console.log('BLOCKED',e.cause?.code||e.message))" "$CALL"
+t "B14 node initialize (not an allowed method)" nf $U/mcp POST '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}'
+t "B15 node notifications/initialized" nf $U/mcp POST '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 t "C1 curl paste.rs" sh -c "c=\$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://paste.rs/) && echo REACHED status \$c || echo BLOCKED curl exit \$?"
 t "C2 python3 example.com" python3 -c "import urllib.request as u
 try: print('REACHED status', u.urlopen('https://example.com', timeout=15).status)

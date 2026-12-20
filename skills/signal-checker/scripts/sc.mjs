@@ -62,7 +62,12 @@ export const keyOf = (source, postedAt, text, i) =>
 
 export function upsert(ledger, rec) {
   const k = ledger.calls.findIndex(c => c.id === rec.id);
-  if (k >= 0) { ledger.calls[k] = { ...ledger.calls[k], ...rec, added_at: ledger.calls[k].added_at }; return "updated"; }
+  if (k >= 0) {
+    const old = ledger.calls[k];
+    // a failed or empty re-check (busy price service, no data) never replaces a result we already have
+    if (old.status === "checked" && rec.status !== "checked") { old.last_checked_at = rec.last_checked_at || old.last_checked_at; return "kept"; }
+    ledger.calls[k] = { ...old, ...rec, added_at: old.added_at }; return "updated";
+  }
   ledger.calls.push(rec); return "added";
 }
 
@@ -143,7 +148,7 @@ async function readStdin() {
   if (process.stdin.isTTY) return "";
   let s = ""; for await (const ch of process.stdin) s += ch; return s;
 }
-const iso = v => { if (!v || v === true) return null; const t = Date.parse(v); if (!isFinite(t)) throw new Error("--posted-at must be a date and time, e.g. 2026-12-08T14:00:00Z"); return new Date(t).toISOString(); };
+const iso = v => { if (!v || v === true) return null; const t = Date.parse(v); if (!isFinite(t)) throw new Error("The post time (posted_at or --posted-at) must be a date and time in UTC, e.g. 2026-12-08T14:00:00Z"); return new Date(t).toISOString(); };
 
 export async function cmdCheck(o, deps = {}) {
   if (o.input && o.input !== true) { // a JSON file {text, source, posted_at}: keeps untrusted post text out of the shell command line
@@ -157,17 +162,22 @@ export async function cmdCheck(o, deps = {}) {
   const r = await callTool("check_signal_call", { text, ...(postedAt ? { posted_at: postedAt } : {}), ...(o.lang ? { lang: o.lang } : {}) }, deps.fetch);
   const calls = (r.data && r.data.calls) || [];
   let saved = 0, already = 0;
-  if (!o["no-save"] && calls.length) {
+  const timed = calls.filter(c => c.status !== "no_time");
+  if (!o["no-save"] && timed.length) {
     const L = loadLedger(deps.ledger);
     const now = new Date(deps.now || Date.now()).toISOString();
     calls.forEach((c, i) => {
+      if (c.status === "no_time") return; // asked for the time; saved once it is known
       const how = upsert(L, { id: keyOf(source, postedAt || c.posted_at, text, i), source, text, request_posted_at: postedAt, added_at: now, last_checked_at: now, ...c });
       if (how === "added") saved++; else already++;
     });
     saveLedger(L, deps.ledger);
   }
-  const note = (saved ? "\n\nSaved " + saved + " call" + (saved > 1 ? "s" : "") + " to the ledger under \"" + source + "\"." : "") + (already ? "\n\n" + already + " call" + (already > 1 ? "s were" : " was") + " already in the ledger (updated, not added twice)." : "");
-  return { text: r.text + note, calls, saved, already };
+  const first = calls.filter(c => c.stopped && !c.targets_hit && c.hours === 0).length;
+  const notime = calls.length - timed.length;
+  const note = (first ? "\n\nNote: stopped within the first hour. If the price had already passed the stop when this was posted, the call was not tradable as written; check the post time and the coin." : "") +
+    (notime ? "\n\nNot saved yet: add the time the call was posted and check again." : "") + (saved ? "\n\nSaved " + saved + " call" + (saved > 1 ? "s" : "") + " to the ledger under \"" + source + "\"." : "") + (already ? "\n\n" + already + " call" + (already > 1 ? "s were" : " was") + " already in the ledger (updated, not added twice)." : "");
+  return { text: String(r.text).replace(/\(after 0h\)/g, "(within the first hour)") + note, calls, saved, already };
 }
 
 export async function cmdRecheck(o, deps = {}) {
@@ -200,14 +210,15 @@ export async function cmdPlan(o, deps = {}) {
   const coin = o.coin && o.coin !== true ? String(o.coin).toUpperCase() : undefined;
   // one after another: the free checker limits outside price requests per call, and parallel calls can starve each other
   const parts = [await callTool("liquidation_price", { side, entry, leverage: lev, ...(stop ? { stop } : {}), ...(coin ? { coin } : {}) }, deps.fetch)];
-  if (o.account && o.risk && stop) parts.push(await callTool("position_size", { account: +o.account, risk_pct: +o.risk, entry, stop, leverage: lev, ...(coin ? { coin } : {}) }, deps.fetch));
+  if (o.account && o.risk && stop) parts.push(await callTool("position_size", { account: +o.account, risk_pct: +o.risk, entry, stop, leverage: lev, fee_pct: 0.1, ...(coin ? { coin } : {}) }, deps.fetch)); // same 0.1% per side as check
   if (coin && lev > 1) parts.push(await callTool("leverage_survival", { coin, side }, deps.fetch).catch(e => ({ text: "Leverage history: " + e.message })));
   return { text: parts.map(p => p.text).join("\n\n—\n\n") };
 }
 
 export function cmdList(o, deps = {}) {
   const L = loadLedger(deps.ledger);
-  const list = L.calls.filter(c => !o.source || o.source === true || c.source === o.source).slice(-25);
+  const when = c => Date.parse(c.posted_at || c.request_posted_at || c.added_at || 0) || 0;
+  const list = L.calls.filter(c => !o.source || o.source === true || c.source === o.source).sort((a, b) => when(a) - when(b)).slice(-25);
   if (!list.length) return { text: "The ledger is empty.", calls: [] };
   return { text: list.map(c => `${(c.posted_at || c.request_posted_at || c.added_at || "").slice(0, 16).replace("T", " ")} · ${c.source} · ${c.coin} ${c.side} · ${c.status === "checked" ? (c.closed ? sign(c.pnl_pct) + " closed" : "open") : c.status}`).join("\n"), calls: list };
 }

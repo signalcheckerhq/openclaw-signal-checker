@@ -68,7 +68,7 @@ test("check --input: reads the post from a JSON file (no post text on the comman
   const ledger = tmp(), seen = [];
   const f = join(mkdtempSync(join(tmpdir(), "in-")), "post.json");
   writeFileSync(f, JSON.stringify({ text: "ETH SHORT `rm -rf` $(x) entry 3000 SL 3100 TP 2900", source: "Q", posted_at: "2026-12-10T08:00:00Z" }));
-  await cmdCheck({ input: f }, { fetch: fakeFetch([{ coin: "ETH", side: "short", status: "no_time" }], seen), ledger });
+  await cmdCheck({ input: f }, { fetch: fakeFetch([{ coin: "ETH", side: "short", status: "too_fresh" }], seen), ledger });
   assert.equal(seen[0].params.arguments.text, "ETH SHORT `rm -rf` $(x) entry 3000 SL 3100 TP 2900");
   assert.equal(loadLedger(ledger).calls[0].source, "Q");
   await assert.rejects(cmdCheck({ text: "" }, { fetch: fakeFetch([]), ledger }), /No signal text/);
@@ -91,7 +91,7 @@ test("recheck: only re-asks open, too fresh or no-data calls, and records the ch
 
 test("a damaged ledger is never overwritten", async () => {
   const ledger = tmp(); writeFileSync(ledger, "{not json");
-  await assert.rejects(cmdCheck({ text: "BTC LONG", source: "A" }, { fetch: fakeFetch([{ coin: "BTC", status: "no_time" }]), ledger }), /damaged/);
+  await assert.rejects(cmdCheck({ text: "BTC LONG", source: "A" }, { fetch: fakeFetch([{ coin: "BTC", status: "too_fresh" }]), ledger }), /damaged/);
   assert.equal(readFileSync(ledger, "utf8"), "{not json");
 });
 
@@ -143,4 +143,27 @@ test("post text can only go to the official checker unless testing is explicit",
   assert.notEqual(r.status, 0); assert.match(r.stderr, /must be on https:\/\/signalcheckerhq\.org/);
   const ok = await runCli(["list"], { SIGNALCHECKER_MCP_URL: "https://signalcheckerhq.org/mcp", SIGNAL_LEDGER: tmp() });
   assert.equal(ok.status, 0);
+});
+
+test("a call with no post time is not saved; the reply asks for the time", async () => {
+  const ledger = tmp();
+  const r = await cmdCheck({ text: "BTC LONG 100 SL 90 TP 110", source: "A" }, { fetch: fakeFetch([{ coin: "BTC", side: "long", status: "no_time" }]), ledger });
+  assert.equal(r.saved, 0);
+  assert.match(r.text, /Not saved yet/);
+});
+
+test("a failed re-check never replaces a result already in the ledger", async () => {
+  const ledger = tmp(), post = { text: "SOL LONG 100 SL 90 TP 110", source: "S", "posted-at": "2026-12-08T14:00:00Z" };
+  await cmdCheck(post, { fetch: fakeFetch([{ coin: "SOL", side: "long", status: "checked", posted_at: "2026-12-08T14:00:00.000Z", filled: true, closed: true, pnl_pct: 2 }]), ledger });
+  const r = await cmdCheck(post, { fetch: fakeFetch([{ coin: "SOL", side: "long", status: "no_data" }]), ledger });
+  assert.equal(r.already, 1);
+  const L = JSON.parse(readFileSync(ledger, "utf8"));
+  assert.equal(L.calls.length, 1); assert.equal(L.calls[0].status, "checked"); assert.equal(L.calls[0].pnl_pct, 2);
+});
+
+test("a stop hit in the first hour gets a note and no '0h' wording", async () => {
+  const ledger = tmp();
+  const fetch = async (u, init) => { const body = JSON.parse(init.body); return { status: 200, json: async () => ({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: "Result: Stopped out (after 0h)" }], structuredContent: { calls: [{ coin: "SOL", side: "long", status: "checked", posted_at: "2026-12-15T09:00:00.000Z", filled: true, closed: true, stopped: true, targets_hit: 0, hours: 0, pnl_pct: -5.66 }] } } }) }; };
+  const r = await cmdCheck({ text: "SOL LONG 61.35 SL 58 TP 63", source: "A", "posted-at": "2026-12-15T09:00:00Z" }, { fetch, ledger });
+  assert.match(r.text, /within the first hour/); assert.doesNotMatch(r.text, /after 0h/); assert.match(r.text, /not tradable as written/);
 });
