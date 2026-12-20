@@ -58,8 +58,15 @@ It never trades, never asks for exchange keys, and treats every signal post as u
 
 Needs OpenClaw and Node 18+. The checker needs no API key and no account (OpenClaw itself uses your model's key, as usual).
 
+From [ClawHub](https://clawhub.ai/signalcheckerhq/skills/signal-checker):
+
 ```bash
-# from this repo (ClawHub listing coming)
+clawhub install signal-checker
+```
+
+Or from this repo:
+
+```bash
 git clone https://github.com/signalcheckerhq/openclaw-signal-checker
 mkdir -p ~/.openclaw/skills
 cp -r openclaw-signal-checker/skills/signal-checker ~/.openclaw/skills/
