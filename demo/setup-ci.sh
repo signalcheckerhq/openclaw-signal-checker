@@ -4,7 +4,7 @@
 set -euo pipefail
 TMPROOT=${TMPROOT:-$HOME/tmp}   # /home/runner/tmp on GitHub runners
 mkdir -p -m 700 "$TMPROOT" "$TMPROOT/openclaw"
-curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
+curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/cc422a58be8d32c3909c9ac1679cb73506bd102e/install.sh -o /tmp/install.sh && echo "c7de198c8078108f00c273d20ce7f4f295d0bdc742fb294544af2527b6213157  /tmp/install.sh" | sha256sum -c -
 OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -4
 export PATH=/snap/bin:$PATH
 openshell --version

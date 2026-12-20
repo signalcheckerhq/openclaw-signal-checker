@@ -213,7 +213,7 @@ Other limits we know about:
   is never changed (checked by hash), but a compromised session could fake later results in that same session.
 - `openshell-prover` doesn't model MCP rules yet, so the proof covers the L4 view; the MCP rules are tested by the probe.
 
-**Boundary check (L4).** `openshell-prover` rejects three edits to the policy ([`openshell/attacks/`](openshell/attacks/)):
+**Boundary check (L4).** On every change to the policy, the [`prove`](.github/workflows/prove.yml) workflow runs `openshell-prover` (free, no API key). It rejects three edits to the policy ([`openshell/attacks/`](openshell/attacks/)):
 adding a paste site, letting `curl` in, and turning Landlock down to `best_effort`. The prover doesn't model MCP rules yet,
 so [`test/policy.test.mjs`](test/policy.test.mjs) pins the whole policy on every push: it checks the L7 rules
 (protocol, path, method, the 4 tools, the 8 KB limit, host and binary), allows only plain ASCII, and compares the exact

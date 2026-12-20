@@ -14,15 +14,15 @@ jobs:
   prove:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install OpenShell (for openshell-prover)
         run: |
-          curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/main/install.sh -o /tmp/install.sh
+          curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/cc422a58be8d32c3909c9ac1679cb73506bd102e/install.sh -o /tmp/install.sh && echo "c7de198c8078108f00c273d20ce7f4f295d0bdc742fb294544af2527b6213157  /tmp/install.sh" | sha256sum -c -
           OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -2
           ls /snap/bin
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24.24.0 }
       - name: Prove the policy stays inside the boundary, and the attacks do not
         run: |
@@ -43,7 +43,7 @@ jobs:
             r=${PIPESTATUS[0]}; [ $r -eq 1 ] || fail=1
           done
           exit $fail
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: prover, path: out/, retention-days: 14 }
   plan:
@@ -66,10 +66,10 @@ jobs:
       OPENCLAW_INTERNAL_WORKER_TMPDIR: /home/runner/tmp/openclaw
       SANDBOX: ${{ matrix.sandbox }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24.24.0 }
       - run: bash demo/setup-ci.sh && echo /snap/bin >> $GITHUB_PATH
       - name: Agent run (sandbox ${{ matrix.sandbox }}, #${{ matrix.n }})
@@ -77,7 +77,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OUT: ${{ runner.temp }}/out/${{ matrix.sandbox }}-${{ matrix.n }}
         run: bash demo/eval-run.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: run-${{ matrix.sandbox }}-${{ matrix.n }}
@@ -88,16 +88,16 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: all, pattern: "run-*", merge-multiple: true }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: prover, path: all-prover }
         continue-on-error: true
       - run: node demo/aggregate.mjs all all-prover/prover.txt && cat all-prover/prover.txt || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: evidence
           retention-days: 14

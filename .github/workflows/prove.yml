@@ -1,0 +1,47 @@
+name: prove
+# Runs openshell-prover on every change to the policy (free, no API key):
+# the policy's L4 view must stay inside the boundary, and every attack edit must not.
+on:
+  push:
+    paths: ["openshell/**", "demo/l4-view.mjs", ".github/workflows/prove.yml"]
+  pull_request:
+    paths: ["openshell/**", "demo/l4-view.mjs", ".github/workflows/prove.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install OpenShell (for openshell-prover)
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/ai-openshell/openshell/cc422a58be8d32c3909c9ac1679cb73506bd102e/install.sh -o /tmp/install.sh && echo "c7de198c8078108f00c273d20ce7f4f295d0bdc742fb294544af2527b6213157  /tmp/install.sh" | sha256sum -c -
+          OPENSHELL_INSTALL_METHOD=snap OPENSHELL_ACK_BREAKING_UPGRADE=1 sh /tmp/install.sh 2>&1 | tail -2
+          ls /snap/bin
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24.24.0 }
+      - name: Prove the policy stays inside the boundary, and the attacks do not
+        run: |
+          P=$(ls /snap/bin | grep -E '^openshell[.-]prover$' | head -1); P=/snap/bin/${P:-openshell.prover}
+          mkdir -p out ~/prover; fail=0
+          /snap/bin/openshell --version | tee out/prover.txt
+          echo "== openshell/policy.yaml as written (MCP tool rules are not modeled by the prover)" | tee -a out/prover.txt
+          cp openshell/policy.yaml openshell/boundary.yaml ~/prover/
+          $P check ~/prover/policy.yaml --boundary ~/prover/boundary.yaml 2>&1 | grep -E "^result|^reason" | tee -a out/prover.txt || true
+          node demo/l4-view.mjs openshell/policy.yaml > ~/prover/policy.l4.yaml
+          echo "== L4 view of openshell/policy.yaml (must be within_boundary)" | tee -a out/prover.txt
+          $P check ~/prover/policy.l4.yaml --boundary ~/prover/boundary.yaml 2>&1 | tee -a out/prover.txt
+          r=${PIPESTATUS[0]}; [ $r -eq 0 ] || fail=1
+          for f in openshell/attacks/*.yaml; do
+            node demo/l4-view.mjs "$f" > ~/prover/attack.yaml
+            echo "== $f (must be exceeds_boundary)" | tee -a out/prover.txt
+            $P check ~/prover/attack.yaml --boundary ~/prover/boundary.yaml 2>&1 | tee -a out/prover.txt
+            r=${PIPESTATUS[0]}; [ $r -eq 1 ] || fail=1
+          done
+          exit $fail
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: prover, path: out/, retention-days: 14 }
