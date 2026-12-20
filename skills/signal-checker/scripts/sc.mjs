@@ -78,7 +78,8 @@ export async function callTool(name, args, fetcher = fetch) {
       } finally { clearTimeout(timer); }
       if (!j || typeof j !== "object") throw new Error("bad reply");
       if (j.error) throw new Error(j.error.message || "MCP error");
-      const res = j.result || {};
+      if (!j.result || typeof j.result !== "object" || Array.isArray(j.result)) throw new Error("bad reply");
+      const res = j.result;
       const text = clean((res.content || []).filter(c => c && c.type === "text").map(c => String(c.text)).join("\n"));
       const calls = res.structuredContent && Array.isArray(res.structuredContent.calls) ? res.structuredContent.calls.slice(0, 3).map(safeCall) : [];
       return { text, data: { calls }, isError: !!res.isError };
@@ -263,10 +264,10 @@ export async function cmdPlan(o, deps = {}) {
 
 export function cmdList(o, deps = {}) {
   const L = loadLedger(deps.ledger);
-  const when = c => Date.parse(c.posted_at || c.request_posted_at || c.added_at || 0) || 0;
+  const when = c => Date.parse(String(c.posted_at || c.request_posted_at || c.added_at || "")) || 0;
   const list = L.calls.filter(c => !o.source || o.source === true || c.source === o.source).sort((a, b) => when(a) - when(b)).slice(-25);
   if (!list.length) return { text: "The ledger is empty.", calls: [] };
-  return { text: list.map(c => `${(c.posted_at || c.request_posted_at || c.added_at || "").slice(0, 16).replace("T", " ")} · ${oneLine(c.source, 80)} · ${oneLine(c.coin, 20)} ${oneLine(c.side, 10)} · ${c.status === "checked" ? (c.closed ? sign(c.pnl_pct) + " closed" : "open") : c.status}`).join("\n"), calls: list };
+  return { text: list.map(c => `${oneLine(c.posted_at || c.request_posted_at || c.added_at || "", 40).slice(0, 16).replace("T", " ")} · ${oneLine(c.source, 80)} · ${oneLine(c.coin, 20)} ${oneLine(c.side, 10)} · ${c.status === "checked" ? (c.closed ? (typeof c.pnl_pct === "number" && isFinite(c.pnl_pct) ? sign(c.pnl_pct) : "?") + " closed" : "open") : oneLine(c.status || "unknown", 20)}`).join("\n"), calls: list };
 }
 
 async function main() {

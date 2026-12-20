@@ -216,3 +216,11 @@ test("null or broken ledger rows don't crash list, scorecard or recheck; long te
   assert.equal(sent, 0);
   assert.match(r.text, /Nothing open/);
 });
+
+test("list survives odd planted rows; a non-object result is an error", async () => {
+  const ledger = tmp();
+  writeFileSync(ledger, JSON.stringify({ version: 1, calls: [{ id: "x", posted_at: 12345, status: "checked", closed: true, source: "S" }, { id: "y", source: "S" }] }));
+  const r = cmdList({}, { ledger });
+  assert.doesNotMatch(r.text, /NaN|undefined/);
+  await assert.rejects(callTool("liquidation_price", {}, async (u, init) => ({ status: 200, json: async () => ({ jsonrpc: "2.0", id: 1, result: "x" }) })), /bad reply/);
+});
