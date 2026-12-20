@@ -214,9 +214,14 @@ Other limits we know about:
 **Boundary check (L4).** `openshell-prover` rejects three edits to the policy ([`openshell/attacks/`](openshell/attacks/)):
 adding a paste site, letting `curl` in, and turning Landlock down to `best_effort`. The prover doesn't model MCP rules yet,
 so [`test/policy.test.mjs`](test/policy.test.mjs) pins the whole policy on every push: it checks the L7 rules
-(protocol, path, method, the 4 tools, the 8 KB limit, host and binary) and compares the policy to a reviewed fingerprint.
-It rejects ten more edits in [`openshell/l7-attacks/`](openshell/l7-attacks/), such as adding a tool, a second allow
-rule, a bigger body limit hidden behind a comment, running as root, writing anywhere, or a second host.
+(protocol, path, method, the 4 tools, the 8 KB limit, host and binary), allows only plain ASCII, and compares the exact
+file bytes to a reviewed SHA-256. It rejects 14 more edits in [`openshell/l7-attacks/`](openshell/l7-attacks/), such as
+adding a tool, a second allow rule, a bigger body limit hidden behind a comment, running as root, writing anywhere, a
+second host, or a second endpoint hidden behind an unusual line break (U+0085, U+2028, a lone CR) or a no-break space.
+
+**Deploy it safely.** Install the skill from a pinned commit, not a branch. Before you start the sandbox, check
+`sha256sum openshell/policy.yaml` against the value in `test/policy.test.mjs` (`RAW`), and keep Landlock at
+`hard_requirement`. The script itself caps every server reply at 256 KB and 20 seconds, and drops numbers it can't trust.
 
 ## Commands (for the agent, or you)
 

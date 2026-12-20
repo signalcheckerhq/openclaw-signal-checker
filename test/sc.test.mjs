@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { scorecard, scorecardText, cmdCheck, cmdRecheck, loadLedger, keyOf, MIN_CLOSED } from "../skills/signal-checker/scripts/sc.mjs";
+import { scorecard, scorecardText, cmdCheck, cmdRecheck, cmdList, callTool, safeCall, loadLedger, keyOf, MIN_CLOSED } from "../skills/signal-checker/scripts/sc.mjs";
 
 const tmp = () => join(mkdtempSync(join(tmpdir(), "sc-")), "ledger.json");
 const call = (o) => ({ status: "checked", filled: true, closed: true, posted_at: "2026-12-01T10:00:00Z", source: "A", pnl_pct: 1, ...o });
@@ -183,4 +183,36 @@ test("a post longer than 8,000 characters is refused before anything is sent", a
   let sent = false;
   await assert.rejects(cmdCheck({ text: "BTC LONG 1 ".repeat(1000), source: "A" }, { fetch: async () => { sent = true; }, ledger: tmp() }), /too long/);
   assert.equal(sent, false);
+});
+
+test("a huge reply is refused, not printed", async () => {
+  const big = "x".repeat(400 * 1024);
+  const fetch = async (u, init) => ({ status: 200, body: new Blob([JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: big }] } })]).stream() });
+  await assert.rejects(callTool("liquidation_price", { side: "long", entry: 1, leverage: 2 }, fetch), /did not answer: reply too large/);
+});
+
+test("a reply that drips forever is cut off by one overall deadline", { timeout: 120000 }, async () => {
+  let sends = 0;
+  const fetch = async (u, init) => { sends++; const s = new ReadableStream({ start(c) { const t = setInterval(() => c.enqueue(new Uint8Array([32])), 300); init.signal.addEventListener("abort", () => { clearInterval(t); try { c.error(new Error("aborted")); } catch {} }); } }); return { status: 200, body: s }; };
+  const t0 = Date.now();
+  await assert.rejects(callTool("liquidation_price", { side: "long", entry: 1, leverage: 2 }, fetch), /timed out/);
+  assert.ok(Date.now() - t0 < 3 * 20000 + 10000);
+  assert.equal(sends, 3);
+});
+
+test("absurd numbers from the server are dropped", () => {
+  assert.equal(safeCall({ pnl_pct: 1e308 }).pnl_pct, undefined);
+  assert.equal(safeCall({ pnl_pct: -4.2, entry: 97000 }).pnl_pct, -4.2);
+});
+
+test("null or broken ledger rows don't crash list, scorecard or recheck; long texts are not re-sent", async () => {
+  const ledger = tmp();
+  writeFileSync(ledger, JSON.stringify({ version: 1, calls: [null, 5, [], { id: "a", source: "S\u2028X\u0085Y\u202e", status: "too_fresh", text: "y".repeat(200000) }, { id: "b", source: "S", status: "checked", filled: true, closed: true, posted_at: "2026-12-08T14:00:00Z", pnl_pct: 1e308 }] }));
+  assert.doesNotThrow(() => cmdList({}, { ledger }));
+  const rows = scorecard(loadLedger(ledger).calls);
+  assert.ok(rows.every((r) => !/[\u2028\u0085\u202e]/.test(r.source)));
+  let sent = 0;
+  const r = await cmdRecheck({}, { fetch: async () => { sent++; }, ledger });
+  assert.equal(sent, 0);
+  assert.match(r.text, /Nothing open/);
 });

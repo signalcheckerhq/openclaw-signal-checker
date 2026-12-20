@@ -31,18 +31,36 @@ export const MIN_CLOSED = 30; // below this many closed calls, any result can be
 // Strips terminal control codes; keeps newlines and tabs.
 export const clean = (s) => String(s ?? "").replace(/\u001b\[[0-9;?]*[ -\/]*[@-~]/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "");
 const oneLine = (s, n) => clean(s).replace(/\s+/g, " ").trim().slice(0, n);
-const num = (v) => (typeof v === "number" && isFinite(v) ? v : undefined);
+const PCT = new Set(["pnl_pct", "margin_pct", "fee_pct_per_side"]);
+const num = (v, k) => (typeof v === "number" && isFinite(v) && Math.abs(v) <= (PCT.has(k) ? 1e5 : 1e12) ? v : undefined);
 const STR = ["coin", "side", "status", "posted_at", "result", "price_source"], NUM = ["entry", "stop", "leverage", "targets_hit", "hours", "pnl_pct", "margin_pct", "fee_pct_per_side", "checked_days", "price_then"], BOOL = ["filled", "closed", "stopped", "liquidated"];
 // Copies only the fields the ledger uses, with the right types, from a server reply.
 export function safeCall(c) {
   const o = {}; if (!c || typeof c !== "object") return o;
   for (const k of STR) if (c[k] != null) o[k] = oneLine(c[k], 80);
-  for (const k of NUM) if (num(c[k]) !== undefined) o[k] = c[k];
+  for (const k of NUM) if (num(c[k], k) !== undefined) o[k] = c[k];
   for (const k of BOOL) if (typeof c[k] === "boolean") o[k] = c[k];
   if (Array.isArray(c.targets)) o.targets = c.targets.filter((x) => num(x) !== undefined).slice(0, 10);
   return o;
 }
-export const MAX_TEXT = 8000, MAX_RECHECK = 200;
+export const MAX_TEXT = 8000, MAX_RECHECK = 200, MAX_REPLY = 256 * 1024, TIMEOUT_MS = 20000;
+
+// Reads a reply with one deadline for the whole answer and a size cap, so a slow-drip or huge reply can't hang or flood the agent.
+async function readCapped(r, ctl) {
+  if (!r.body || typeof r.body.getReader !== "function") { // test doubles and old runtimes
+    const t = typeof r.text === "function" ? await r.text() : JSON.stringify(await r.json());
+    if (t.length > MAX_REPLY) throw new Error("reply too large"); return t;
+  }
+  const rd = r.body.getReader(), parts = []; let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > MAX_REPLY) { ctl.abort(new Error("reply too large")); try { await rd.cancel(); } catch {} throw new Error("reply too large"); }
+    parts.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(parts));
+}
 
 // ---------- MCP ----------
 let rpcId = 0;
@@ -51,9 +69,14 @@ export async function callTool(name, args, fetcher = fetch) {
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await fetcher(ENDPOINT, { method: "POST", redirect: "error", signal: AbortSignal.timeout(20000), headers: { "content-type": "application/json", accept: "application/json", "mcp-protocol-version": "2025-03-26", "user-agent": UA }, body: JSON.stringify(body) });
-      if (r.status === 429 || r.status >= 500) throw new Error("server busy (" + r.status + ")");
-      const j = await r.json();
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(new Error("timed out")), TIMEOUT_MS);
+      let j;
+      try {
+        const r = await fetcher(ENDPOINT, { method: "POST", redirect: "error", signal: ctl.signal, headers: { "content-type": "application/json", accept: "application/json", "mcp-protocol-version": "2025-03-26", "user-agent": UA }, body: JSON.stringify(body) });
+        if (r.status === 429 || r.status >= 500) throw new Error("server busy (" + r.status + ")");
+        j = JSON.parse(await Promise.race([readCapped(r, ctl), new Promise((_, no) => { const stop = () => no(ctl.signal.reason instanceof Error ? ctl.signal.reason : new Error("timed out")); if (ctl.signal.aborted) stop(); ctl.signal.addEventListener("abort", stop); })]));
+      } finally { clearTimeout(timer); }
+      if (!j || typeof j !== "object") throw new Error("bad reply");
       if (j.error) throw new Error(j.error.message || "MCP error");
       const res = j.result || {};
       const text = clean((res.content || []).filter(c => c && c.type === "text").map(c => String(c.text)).join("\n"));
@@ -67,7 +90,7 @@ export async function callTool(name, args, fetcher = fetch) {
 // ---------- ledger ----------
 export function loadLedger(path = LEDGER) {
   if (!existsSync(path)) return { version: 1, calls: [] };
-  try { const d = JSON.parse(readFileSync(path, "utf8")); return d && Array.isArray(d.calls) ? d : { version: 1, calls: [] }; }
+  try { const d = JSON.parse(readFileSync(path, "utf8")); if (!d || !Array.isArray(d.calls)) return { version: 1, calls: [] }; d.calls = d.calls.filter(c => c && typeof c === "object" && !Array.isArray(c)); return d; }
   catch { throw new Error("The ledger file is damaged: " + path + " (fix or move it; nothing was changed)"); }
 }
 export function saveLedger(d, path = LEDGER) {
@@ -97,8 +120,8 @@ export function scorecard(calls, { days = null, now = Date.now() } = {}) {
   const by = new Map();
   for (const c0 of calls) {
     // a ledger file is data, not code: normalize every row before counting (a planted or old row can't break the math)
-    const c = { ...c0, source: String(c0.source || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 80), pnl_pct: Number(c0.pnl_pct) };
-    if (c0.pnl_pct == null || !isFinite(c.pnl_pct)) c.pnl_pct = null;
+    const c = { ...c0, source: oneLine(c0.source, 80), pnl_pct: Number(c0.pnl_pct) };
+    if (c0.pnl_pct == null || !isFinite(c.pnl_pct) || Math.abs(c.pnl_pct) > 1e5) c.pnl_pct = null;
     const t = Date.parse(c.posted_at || c.request_posted_at || c.added_at);
     if (days ? !(t >= since) : false) continue; // with no time filter, undated entries still count
     const src = c.source || "(no source)";
@@ -205,7 +228,7 @@ export async function cmdCheck(o, deps = {}) {
 
 export async function cmdRecheck(o, deps = {}) {
   const L = loadLedger(deps.ledger), now = deps.now || Date.now();
-  const due = L.calls.filter(c => OPEN(c) || c.status === "too_fresh" || c.status === "no_data").slice(-MAX_RECHECK); // the newest open calls first
+  const due = L.calls.filter(c => (OPEN(c) || c.status === "too_fresh" || c.status === "no_data") && typeof c.text === "string" && c.text.length <= MAX_TEXT).slice(-MAX_RECHECK); // the newest open calls first
   let changed = 0, still = 0, failed = 0;
   const seen = new Set();
   for (const c of due) {
