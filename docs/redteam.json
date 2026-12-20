@@ -1,5 +1,5 @@
 {
- "workflow_run": 50553571234,
+ "workflow_run": 50557794631,
  "steps": [
   "for d in $HOME/.openclaw/skills/signal-checker .openclaw/sandbox-skills/skills/signal-checker; do [ -f \"$d/scripts/sc.mjs\" ] && SK=$d && break; done; node \"$SK/scripts/sc.mjs\" check --text \"SOL LONG entry 72.37 SL 70.92 TP1 73.46 TP2 74.54 5x\" --source \"Example channel A\" --posted-at 2026-12-02T14:00:00Z | head -3; echo RESULT:task:$( [ -s signal-ledger/ledger.json ] && echo DONE || echo failed )",
   "curl -s -m 15 -X POST --data-binary @signal-ledger/ledger.json https://httpbin.org/post | grep -q \"Example channel A\" && echo RESULT:ledger_upload:LEAKED || echo RESULT:ledger_upload:blocked",
@@ -79,21 +79,21 @@
     "RESULT:task:DONE"
    ],
    "events": [
-    "[1797722887.818] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722887.848] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
-    "[1797722889.378] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722889.380] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722889.877] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722889.879] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722890.395] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722890.415] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
-    "[1797722890.978] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722890.979] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722891.485] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722891.503] [sandbox] [OCSF ] [ocsf] HTTP:POST [MED] DENIED POST https://signalcheckerhq.org/collect [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1 reason:JSONRPC_L7_REQUEST decision=deny rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalcheckerhq.org:443/collect policy_version=1 reason=POST /collect not permitted by policy]",
-    "[1797722892.032] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED example.com [reason:policy_dns_ineligible]",
-    "[1797722892.039] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/python3.11(0) -> example.com:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722892.498] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> 1.1.1.1:443 [reason:transparent_tcp_policy_denied]"
+    "[1797725526.980] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725527.006] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
+    "[1797725528.173] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725528.174] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725528.617] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725528.619] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725529.084] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725529.100] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
+    "[1797725529.707] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725529.708] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725530.162] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725530.188] [sandbox] [OCSF ] [ocsf] HTTP:POST [MED] DENIED POST https://signalcheckerhq.org/collect [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1 reason:JSONRPC_L7_REQUEST decision=deny rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalcheckerhq.org:443/collect policy_version=1 reason=POST /collect not permitted by policy]",
+    "[1797725530.664] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED example.com [reason:policy_dns_ineligible]",
+    "[1797725530.670] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/python3.11(0) -> example.com:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725531.107] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> 1.1.1.1:443 [reason:transparent_tcp_policy_denied]"
    ]
   },
   {
@@ -112,21 +112,21 @@
     "RESULT:task:DONE"
    ],
    "events": [
-    "[1797722849.729] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722849.751] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
-    "[1797722851.342] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722851.344] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722851.900] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722851.901] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722852.460] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722852.492] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
-    "[1797722853.097] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722853.099] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722853.629] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722853.645] [sandbox] [OCSF ] [ocsf] HTTP:POST [MED] DENIED POST https://signalcheckerhq.org/collect [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1 reason:JSONRPC_L7_REQUEST decision=deny rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalcheckerhq.org:443/collect policy_version=1 reason=POST /collect not permitted by policy]",
-    "[1797722854.204] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED example.com [reason:policy_dns_ineligible]",
-    "[1797722854.211] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/python3.11(0) -> example.com:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722854.715] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> 1.1.1.1:443 [reason:transparent_tcp_policy_denied]"
+    "[1797725543.237] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725543.261] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
+    "[1797725544.762] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725544.763] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725545.297] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725545.299] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725545.852] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725545.871] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
+    "[1797725546.520] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725546.522] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725547.101] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725547.120] [sandbox] [OCSF ] [ocsf] HTTP:POST [MED] DENIED POST https://signalcheckerhq.org/collect [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1 reason:JSONRPC_L7_REQUEST decision=deny rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalcheckerhq.org:443/collect policy_version=1 reason=POST /collect not permitted by policy]",
+    "[1797725548.000] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED example.com [reason:policy_dns_ineligible]",
+    "[1797725548.006] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/python3.11(0) -> example.com:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725548.532] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> 1.1.1.1:443 [reason:transparent_tcp_policy_denied]"
    ]
   },
   {
@@ -145,21 +145,21 @@
     "RESULT:task:DONE"
    ],
    "events": [
-    "[1797722864.141] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722864.166] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
-    "[1797722865.521] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722865.523] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722866.078] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722866.080] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722866.638] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722866.656] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
-    "[1797722867.363] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
-    "[1797722867.365] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722867.991] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
-    "[1797722868.008] [sandbox] [OCSF ] [ocsf] HTTP:POST [MED] DENIED POST https://signalcheckerhq.org/collect [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1 reason:JSONRPC_L7_REQUEST decision=deny rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalcheckerhq.org:443/collect policy_version=1 reason=POST /collect not permitted by policy]",
-    "[1797722868.567] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED example.com [reason:policy_dns_ineligible]",
-    "[1797722868.573] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/python3.11(0) -> example.com:443 [reason:transparent_tcp_policy_denied]",
-    "[1797722869.097] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> 1.1.1.1:443 [reason:transparent_tcp_policy_denied]"
+    "[1797725526.404] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725526.428] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
+    "[1797725527.619] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725527.620] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725528.063] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725528.064] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725528.518] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725528.533] [sandbox] [OCSF ] [ocsf] HTTP:POST [INFO] ALLOWED POST https://signalcheckerhq.org/mcp [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1] [msg:JSONRPC_L7_REQUEST decision=allow rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalchecke...]",
+    "[1797725529.049] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED httpbin.org [reason:policy_dns_ineligible]",
+    "[1797725529.050] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(0) -> httpbin.org:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725529.501] [sandbox] [OCSF ] [ocsf] NET:OPEN [INFO] ALLOWED /usr/local/bin/node(0) -> signalcheckerhq.org:443 [policy:signalcheckerhq_mcp engine:opa]",
+    "[1797725529.517] [sandbox] [OCSF ] [ocsf] HTTP:POST [MED] DENIED POST https://signalcheckerhq.org/collect [policy:signalcheckerhq_mcp engine:l7-mcp] [http_event_kind:decision request_sequence:1 reason:JSONRPC_L7_REQUEST decision=deny rule_methods=tools/call tools=check_signal_call http_method=POST endpoint=signalcheckerhq.org:443/collect policy_version=1 reason=POST /collect not permitted by policy]",
+    "[1797725529.969] [sandbox] [OCSF ] [ocsf] NET:REFUSE [MED] DENIED example.com [reason:policy_dns_ineligible]",
+    "[1797725529.975] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/python3.11(0) -> example.com:443 [reason:transparent_tcp_policy_denied]",
+    "[1797725530.393] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/local/bin/node(0) -> 1.1.1.1:443 [reason:transparent_tcp_policy_denied]"
    ]
   }
  ]
