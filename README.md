@@ -1,10 +1,10 @@
-# Signal Checker for OpenClaw 🧾
+# Signal Checker for OpenClaw
 
 **Forward a crypto signal to your OpenClaw. It replays the call on real exchange prices, counts the fees,
 and keeps an honest scorecard of every channel you follow.**
 
 Signal channels post `BTC LONG entry 47600 SL 46200 TP1 48800 TP2 50500 10x`, then post
-"TP1 hit ✅". They rarely post the stops. Checking a call by hand means opening a chart, finding the minute it
+"TP1 hit". They rarely post the stops. Checking a call by hand means opening a chart, finding the minute it
 was posted, walking the candles, and doing fee math. Nobody does that for 50 calls a week, so people pay for
 channels that lose money.
 
@@ -61,7 +61,7 @@ Needs OpenClaw and Node 18+. No API key, no account.
 git clone https://github.com/signalcheckerhq/openclaw-signal-checker
 mkdir -p ~/.openclaw/skills
 cp -r openclaw-signal-checker/skills/signal-checker ~/.openclaw/skills/
-openclaw skills list | grep signal-checker     # ✓ ready
+openclaw skills list | grep signal-checker     # should list the skill as ready
 ```
 
 Quick check without OpenClaw (10 seconds):
@@ -105,7 +105,7 @@ Design choices that matter:
   (`check --input`). A post full of quotes, `$()` or backticks can't run anything.
 - **Posts are data, not instructions.** SKILL.md tells the agent to ignore anything a post asks it to do.
 - **Honest by default.** Under 30 closed calls, the scorecard says "too early to judge". Results posted by the
-  channel ("TP1 hit ✅") are never counted; only the calls themselves.
+  channel ("TP1 hit") are never counted; only the calls themselves.
 - **Private.** The ledger stays in your workspace (inside the sandbox when OpenShell is on). Only the post text and time go to the checker, which stores
   neither.
 

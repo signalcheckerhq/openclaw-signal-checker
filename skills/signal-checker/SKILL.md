@@ -6,7 +6,6 @@ metadata:
   {
     "openclaw":
       {
-        "emoji": "🧾",
         "requires": { "bins": ["node"] },
       },
   }
@@ -15,7 +14,7 @@ metadata:
 # Signal Checker
 
 Crypto signal channels post calls like `BTC LONG entry 47600 SL 46200 TP1 48800 10x`, then post
-"TP1 hit ✅" screenshots. They rarely post the stops. This skill replays every call on real exchange
+"TP1 hit" screenshots. They rarely post the stops. This skill replays every call on real exchange
 prices from the minute it was posted, with fees counted, and keeps a private ledger so the user can
 see which sources actually make money.
 
