@@ -35,13 +35,13 @@ But what if the model itself is compromised? I scripted one that obeys every pla
 Every decision is in OpenShell's log. It reads each request to the checker: only four named tools, and under eight kilobytes. Everything else is denied, with the program, the destination, and the reason.
 
 10
-00:02:00,662 --> 00:02:10,816
-The boundary is checked, not only tested. NVIDIA's policy prover rejects three network edits, and a pinned policy test rejects four more, such as adding a tool.
+00:02:00,662 --> 00:02:12,651
+The boundary is checked, not only tested. NVIDIA's policy prover rejects three network edits, and a pinned policy test rejects ten more, such as a second allow rule or running as root.
 
 11
-00:02:12,028 --> 00:02:20,071
+00:02:13,862 --> 00:02:21,904
 Anyone can check it. Fork the repo, add a key, and run one workflow. Every reply and every log line is on the replay page.
 
 12
-00:02:21,271 --> 00:02:25,687
+00:02:23,105 --> 00:02:27,521
 Signal Checker. Honest numbers, from an agent that can only do one thing.

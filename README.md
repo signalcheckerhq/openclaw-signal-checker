@@ -213,9 +213,10 @@ Other limits we know about:
 
 **Boundary check (L4).** `openshell-prover` rejects three edits to the policy ([`openshell/attacks/`](openshell/attacks/)):
 adding a paste site, letting `curl` in, and turning Landlock down to `best_effort`. The prover doesn't model MCP rules yet,
-so [`test/policy.test.mjs`](test/policy.test.mjs) pins the L7 part (protocol, path, method, the 4 tools, the 8 KB limit,
-host and binary) and runs on every push; it rejects four more edits in [`openshell/l7-attacks/`](openshell/l7-attacks/):
-adding a tool, dropping `protocol: mcp`, raising the body limit, and allowing every method.
+so [`test/policy.test.mjs`](test/policy.test.mjs) pins the whole policy on every push: it checks the L7 rules
+(protocol, path, method, the 4 tools, the 8 KB limit, host and binary) and compares the policy to a reviewed fingerprint.
+It rejects ten more edits in [`openshell/l7-attacks/`](openshell/l7-attacks/), such as adding a tool, a second allow
+rule, a bigger body limit hidden behind a comment, running as root, writing anywhere, or a second host.
 
 ## Commands (for the agent, or you)
 
